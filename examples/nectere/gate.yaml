@@ -1,0 +1,9 @@
+version: 1
+name: instantia-gate
+coordinator:
+  enabled: false
+nodes:
+  - id: verify
+    lease_worker: instantia-gate
+    timeout_seconds: 30
+    on_failure: fail_fast

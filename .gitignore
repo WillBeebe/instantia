@@ -1,0 +1,8 @@
+/out/
+/bin/
+/instantia
+*.key
+*.private.json
+.DS_Store
+__pycache__/
+/upstream/

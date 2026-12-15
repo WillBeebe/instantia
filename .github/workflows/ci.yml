@@ -1,0 +1,58 @@
+name: Replay and cooperation
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Verify packages and replay a signed counterexample
+        run: |
+          go mod download
+          go mod verify
+          go mod tidy -diff
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race -count=1 ./...
+          go build -o bin/instantia ./cmd/instantia
+          ./scripts/rehearse.sh
+      - name: Reproduce the candidate twice and check the receipt
+        run: |
+          bin/instantia drill -build -out "$RUNNER_TEMP/drill"
+          cd "$RUNNER_TEMP/drill"
+          "$GITHUB_WORKSPACE/bin/instantia" receipt -pins pins.json -delivery delivery.json -proof evidence.json
+          test -s dashboard.html
+      - uses: actions/checkout@v6
+        with:
+          repository: WillBeebe/nectere
+          ref: 094675b5e88d57cea44880a053c7c686bd817613
+          path: upstream/nectere
+          persist-credentials: false
+      - name: Validate the lease profile, study and recheck queue
+        run: |
+          ./examples/nectere/check-upstream.sh upstream/nectere HEAD
+          (cd upstream/nectere && go build -mod=readonly -o "$GITHUB_WORKSPACE/bin/dag-ctl" ./cmd/dag-ctl)
+          ./scripts/check-nectere.sh bin/dag-ctl "$RUNNER_TEMP/drill"
+      - uses: actions/checkout@v6
+        with:
+          repository: WillBeebe/comlink
+          ref: 29346babf6836639e0b0d0892b425b7b12fd64bb
+          path: upstream/comlink
+          persist-credentials: false
+      - name: Verify the offline Comlink handoff
+        run: |
+          (cd upstream/comlink && go mod download)
+          INSTANTIA_COMLINK_CHECKOUT="$PWD/upstream/comlink" go test -count=1 -run TestComlinkInterop -v ./transport

@@ -1,0 +1,20 @@
+# Signed copies and interrupted delivery
+
+`reproduction.Run(claimSHA256, candidate)` exercises two signing roles on one machine. Both roles receive a copy of the same bytes. A `reproduced` verdict means the two signed artifacts match. The drill cannot establish independent builds, independent ownership or correct program behavior. It never executes the candidate.
+
+Run the exercise on Linux or macOS with `go test -race ./reproduction`. Portus needs a temporary filesystem that supports file locks and hard links. The candidate must contain at least two bytes so that a partial delivery can resume.
+
+1. Tessera pairs two ephemeral identities. Testis binds the candidate SHA-256 as the source and the approved claim SHA-256 as the recipe for this copy. Changing either digest invalidates the request. The exported `Open` adapter accepts separately retained fingerprints for a caller's own request.
+2. Testis and Speculum distinguish a missing reply from a signed one-byte disagreement on a separate request. Replaying a valid reply across requests fails.
+3. Portus rejects corrupted bytes, stops halfway through the approved transfer, resumes with a fresh reader and refuses a duplicate. Speculum compares the delivered file with the owner's copy.
+4. Casus checks these observations. Its exit fields follow the Portus CLI convention, derived from the library's actual errors. The JSON report contains digests and outcomes. Verifying a real exchange separately requires the original signed evidence, trusted pins and artifacts.
+
+## Compile the candidate twice
+
+`reproduction.Build(ctx, claimSHA256, source)` plans one approved Go source with Forma, then builds it twice with separate temporary directories and cold caches. It pins the source hash and a combined recipe commitment, `nex.Hash([3]string{"instantia/forma/v1", claimSHA256, recipeSHA256})`. The report includes both the source and compiled artifact digests. Both builds use the same host and toolchain. The CLI accepts only the embedded example for this path.
+
+```sh
+go run ./cmd/instantia drill -build -out "$(mktemp -d)/drill"
+```
+
+Behavioral replay runs the installed formatter. The separate Forma builds target Linux/amd64. A future pilot needs two operators to run their independently approved binaries and compare the observed outputs with the local replay.

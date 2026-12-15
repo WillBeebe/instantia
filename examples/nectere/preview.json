@@ -1,0 +1,6 @@
+{
+  "bindings": {
+    "failure-rate": {"pipeline_id":"measure-calendar", "node":"aggregate", "ttl":"4h"},
+    "release": {"pipeline_id":"review-calendar", "node":"review", "ttl":"4h"}
+  }
+}
