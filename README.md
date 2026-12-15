@@ -45,7 +45,7 @@ printf 'Open %s/run/dashboard.html\n' "$out"
 
 Open the local **Legatus dashboard**. The red or amber observations are intentional. A successful drill records the failure, verifies delivery of its evidence and demonstrates which conclusions need another check. The dashboard cannot approve a release.
 
-The optional `-build` flag uses Forma to compile the approved source twice with separate caches for Linux/amd64. Testis and Speculum compare the signed artifacts. Without the flag, the fast drill compares two copies of the source. The local verifier runs the installed Go functions from the same source, never a downloaded executable. All signers and both simulated labs in this exercise share one machine and operator.
+The optional `-build` flag uses Forma to compile the approved source twice with separate caches for Linux/amd64. Testis and Speculum compare the signed artifacts. Without the flag, the fast drill compares two copies of the source. The local verifier runs the installed Go functions from the same source, never a downloaded executable. The [Linux CI check](reproduction/README.md#compare-the-linux-binary-with-the-signed-replay) also executes a local build after checking its digest against the reproduced binary. All signers and both simulated labs in this exercise share one machine and operator.
 
 | Question | Integration you can exercise |
 | --- | --- |

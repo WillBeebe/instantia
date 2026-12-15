@@ -31,7 +31,8 @@ jobs:
           ./scripts/rehearse.sh
       - name: Reproduce the candidate twice and check the receipt
         run: |
-          bin/instantia drill -build -out "$RUNNER_TEMP/drill"
+          bin/instantia drill -build -out "$RUNNER_TEMP/drill" > "$RUNNER_TEMP/build.json"
+          INSTANTIA_BUILD_REPORT="$RUNNER_TEMP/build.json" go test -count=1 -v -run '^TestCompiledCalendar$' ./lab
           cd "$RUNNER_TEMP/drill"
           "$GITHUB_WORKSPACE/bin/instantia" receipt -pins pins.json -delivery delivery.json -proof evidence.json
           test -s dashboard.html

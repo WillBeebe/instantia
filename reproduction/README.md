@@ -18,3 +18,13 @@ go run ./cmd/instantia drill -build -out "$(mktemp -d)/drill"
 ```
 
 Behavioral replay runs the installed formatter. The separate Forma builds target Linux/amd64. A future pilot needs two operators to run their independently approved binaries and compare the observed outputs with the local replay.
+
+## Compare the Linux binary with the signed replay
+
+On Linux/amd64, the opt-in [compiled fixture check](../lab/binary_test.go) repeats the approved build from the embedded source. Before executing that local build it compares its digest with the artifact that Testis compared and Portus delivered in the local drill. It runs the same eight fixed and 38 generated examples against both revisions. On other hosts it checks the build digest and skips execution. The report is a local test input. Authenticating someone else's build requires the original attestations and separate pins.
+
+```sh
+out=$(mktemp -d)
+go run ./cmd/instantia drill -build -out "$out/run" > "$out/build.json"
+INSTANTIA_BUILD_REPORT="$out/build.json" go test -count=1 -v -run '^TestCompiledCalendar$' ./lab
+```
