@@ -54,6 +54,18 @@ The optional `-build` flag uses Forma to compile the approved source twice with 
 | Can another reviewer check the evidence receipt? | [Nexum and Fides](settlement/README.md) verify the signed delivery and disclosed history. [Comlink](transport/README.md) carries the handoff format. Portus separately resumes the proof transfer. |
 | How many cases failed and what needs another check? | [Concordia and Vestigium](lab/study.go) combine signed counts and identify stale conclusions. [Nectere](examples/nectere/README.md) can check the study, preview the queue or gate a Linux pipeline. [Legatus](lab/drill.go) renders six reports offline. |
 
+## Require replay in Nectere
+
+[Nectere v1.11.0](https://github.com/WillBeebe/nectere/blob/v1.11.0/docs/COOPERATION_CLI.md#require-a-behavioral-check) accepts `counterexample_sha256` on a task or batch entry. Pin the approved claim before assignment. Nectere checks the signed evidence and reruns the built-in calendar cases at submission and acceptance. A finding can earn credit for delivery while blocking the candidate. Only `no_counterexample_in_suite` satisfies this approval method. A separate [lease example](examples/nectere/README.md) runs the CLI on Linux.
+
+## Trace a decision
+
+[Download a release](https://github.com/WillBeebe/instantia/releases) or build the observer with `go build -o bin/instantia-history ./cmd/instantia-history`.
+
+- **What was observed?** [Sign a historical import](history/README.md) and verify its root with Nectere. Preserve Git parents and explicit proposal, objection and decision links. A new observer signature cannot establish an earlier author’s intent.
+- **What changed?** [Start from an empty repository](research/GENESIS.md). Make two SSH-signed commits and replay the objections, decisions and changes from genesis. The example creates its own keys and stays local.
+- **When would a second look help?** [Run an offline pilot](research/PILOT.md) over selected exports with encrypted decision tokens, an interactive local matrix and a tiny MLX reply model. Its predictions have no authority over tasks. The [one-replay study](research/SELECTION.md) separately scores test selection against actual formatter failures.
+
 ## Use a verdict
 
 | Result | Meaning | `gate` exit |

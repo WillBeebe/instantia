@@ -29,6 +29,15 @@ jobs:
           go test -race -count=1 ./...
           go build -o bin/instantia ./cmd/instantia
           ./scripts/rehearse.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Replay synthetic decision histories and check the local models
+        run: |
+          python -m pip install -r research/requirements.txt
+          go build -mod=readonly -o bin/instantia-history ./cmd/instantia-history
+          go build -mod=readonly -o bin/instantia-samples ./cmd/instantia-samples
+          python -B -m unittest discover -s research -t . -v
       - name: Reproduce the candidate twice and check the receipt
         run: |
           bin/instantia drill -build -out "$RUNNER_TEMP/drill" > "$RUNNER_TEMP/build.json"
@@ -39,12 +48,13 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: WillBeebe/nectere
-          ref: 094675b5e88d57cea44880a053c7c686bd817613
+          ref: bb6b3adf5e61f877ed002d5165376215903cd745
           path: upstream/nectere
           persist-credentials: false
       - name: Validate the lease profile, study and recheck queue
         run: |
           ./examples/nectere/check-upstream.sh upstream/nectere HEAD
+          (cd upstream/nectere && go test -mod=readonly -short -tags=nexum_integration -count=1 -run 'Instantia|^TestNexumRequiredMethods$' ./internal/mcp ./internal/swarm)
           (cd upstream/nectere && go build -mod=readonly -o "$GITHUB_WORKSPACE/bin/dag-ctl" ./cmd/dag-ctl)
           ./scripts/check-nectere.sh bin/dag-ctl "$RUNNER_TEMP/drill"
       - uses: actions/checkout@v6

@@ -1,5 +1,9 @@
 # Gate a Nectere pipeline with Instantia
 
+For native swarm tasks, follow [Nectere’s signed behavioral check](https://github.com/WillBeebe/nectere/blob/v1.11.0/docs/COOPERATION_CLI.md#require-a-behavioral-check). Pin the approved claim in `counterexample_sha256` and submit only the canonical evidence. Nectere derives the verdict at submission and rechecks it at acceptance. This method covers the built-in calendar suites.
+
+## Use a Linux task lease
+
 The single node in [gate.yaml](gate.yaml) runs the Instantia verifier under a Linux task lease. The operator fixes the claim pin, executable, evidence path and resource limits in a profile outside the workspace. A DAG can select the profile and cannot supply arguments. The coordinator is disabled and the workspace is read-only.
 
 ## Check compatibility locally

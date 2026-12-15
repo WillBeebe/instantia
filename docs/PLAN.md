@@ -21,7 +21,7 @@ Use the calendar example as a permanent control. Identical binaries can produce 
 | Move the evidence | [Comlink](../transport/README.md) and [Portus](../lab/delivery.go) | Verify the handoff across temporary stores. Interrupt and resume the evidence transfer separately. The CLI places no calls. |
 | Decide what changed | [Concordia and Vestigium](../lab/study.go) | Verify a sample-weighted failure fraction across disjoint synthetic cohorts. A revision marks the affected aggregate and its release decision stale. |
 | Exercise recovery | [Casus and Legatus](../lab/drill.go) | Verify observed faults and render six reports offline. Reports summarize the observations. Keep original proofs for decisions. |
-| Use the result | [Nectere](../examples/nectere/README.md) | Validate a Linux worker profile and DAG, check the aggregate and preview dependent rechecks. A local CLI gate is available now. Native swarm acceptance is a later milestone. |
+| Use the result | [Nectere](../examples/nectere/README.md) | Validate a Linux worker profile and DAG, check the aggregate and preview dependent rechecks. The CLI and the native pinned approval method both replay the calendar suite. |
 
 The baseline uses [a signed receipt for delivery](../settlement/handoff.go). The claim owner, two reviewers, lab signers and delivery roles in the drill are synthetic participants. The drill connects records through the claim digest. It does not assert that an advisory reviewer, a behavioral signer and the delivery worker are the same principal.
 
@@ -52,10 +52,12 @@ The baseline uses [a signed receipt for delivery](../settlement/handoff.go). The
 
 ### M3 · Bind the behavioral method to a Nectere task
 
+**Available in [Nectere v1.11.0](https://github.com/WillBeebe/nectere/blob/v1.11.0/docs/COOPERATION_CLI.md#require-a-behavioral-check).** Single and batch creation, the pinned approval method, protected evidence, signed submission and acceptance checks ship for the installed calendar adapter. The live lease tests, separate defect-finding method and appeal protocol remain open.
+
 **Lead** · Nectere and Nexum maintainers. **Depends on** · M1. Start locally in parallel with M2.
 
 - First run the [lease-backed example](../examples/nectere/README.md) on a provisioned Linux runner. Run both revisions, then a changed pin, an unavailable reviewer, a cancelled lease and a timeout. Require read-only inputs and a bounded worker.
-- Propose an opt-in `counterexample_sha256` task field and evidence slot alongside the existing reproduction and aggregation methods. Use a distinct method version for any change to acceptance semantics. Keep the current delivery method intact.
+- Keep the opt-in `counterexample_sha256` task field and evidence slot alongside the existing reproduction and aggregation methods. Use a distinct method version for any change to acceptance semantics. Keep the current delivery method intact.
 - Before assignment, bind the candidate, rule, suite, accepted signing identities, disclosure policy and intended outcome. A task to **find a defect** can succeed on confirmation. A task to **approve a candidate** must block on that very same result.
 - At submission and again at acceptance, recompute the verdict with the locally approved runner. Reject direct writes to the evidence slot. Recheck after worker replacement, coordinator restart, cancellation or a plan revision. Preserve previous behavior for ordinary tasks.
 - **Proposed Nexum V4 work** · Standardize a signed challenge reference linking the disputed artifact, replay policy, verdict, counterexample and any replacement result. Let an appeal cite the original record while preserving its dissent and finality.
@@ -90,7 +92,13 @@ Add a second locally implemented adapter for stable ordering of records with equ
 
 **Promotion decision** · Keep Instantia experimental until two independent operators can reproduce both domains, show a decision the evidence changed and publish a repeatable failure-and-recovery drill. Record how often a finding reproduced, how often a result remained inconclusive, time to first confirmed failure, probes and CPU time per finding, duplicate dispatches and unrelated rechecks. Require zero false approvals in the negative suite, duplicate dispatches and unrelated invalidations.
 
-## 3. Release and rollback
+## 3. Decision evidence and research
+
+The [observer](../history/README.md) signs an import at observation time. A [fresh repository](../research/GENESIS.md) can also sign every change as it happens. Keep these two claims distinct. The [encrypted pilot](../research/PILOT.md) tests forecasting on weak labels. The [budgeted replay](../research/SELECTION.md) tests a narrower decision with an observable answer. Neither may change an approval rule.
+
+For a prospective study, register a decision before a change, record the offered alternative and measure the outcome with the same replay on both branches. Have a second reviewer label a new batch without seeing predictions. Hold out whole projects and a later time window. Measure wrong approvals, unnecessary interruptions, time to a useful finding and disagreement with the reviewer. Compare with a simple rule under the same cost limit. Expand compute only after a repeatable gain on unseen decisions.
+
+## 4. Release and rollback
 
 Each milestone needs a reviewed change, offline fixtures and an operator guide. Put new dispatch or automatic blocking behind explicit configuration. If an adapter cannot reproduce a pinned result, disable that adapter, retain the original evidence and route the decision to a human reviewer. Never reinterpret a historical receipt under a newer rule. Retain the previous reader for every issued version.
 
