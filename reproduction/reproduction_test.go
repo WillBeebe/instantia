@@ -12,8 +12,8 @@ import (
 	"github.com/WillBeebe/casus"
 	"github.com/WillBeebe/instantia/reproduction"
 	"github.com/WillBeebe/speculum"
-	"github.com/WillBeebe/tessera"
 	"github.com/WillBeebe/testis"
+	"github.com/WillBeebe/testis/tessera"
 )
 
 func TestRun(t *testing.T) {

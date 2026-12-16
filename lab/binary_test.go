@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/WillBeebe/forma"
 	"github.com/WillBeebe/instantia"
 	"github.com/WillBeebe/instantia/calendar"
+	"github.com/WillBeebe/testis/forma"
 )
 
 // This optional check executes only locally compiled, embedded fixture code.

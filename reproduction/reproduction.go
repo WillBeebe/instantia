@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/WillBeebe/forma"
+	"github.com/WillBeebe/testis/forma"
 	"os"
 	"path/filepath"
 	"time"
@@ -15,8 +15,8 @@ import (
 	"github.com/WillBeebe/casus"
 	"github.com/WillBeebe/nexum/v3/nex"
 	"github.com/WillBeebe/speculum"
-	"github.com/WillBeebe/tessera"
 	"github.com/WillBeebe/testis"
+	"github.com/WillBeebe/testis/tessera"
 )
 
 // Report summarizes a local drill. It carries neither signing material nor
