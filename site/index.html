@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#111318" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f9fc" media="(prefers-color-scheme: light)">
+<title>Instantia — Find the input that breaks the claim</title>
+<meta name="description" content="Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.">
+<link rel="canonical" href="https://catena.fyi/instantia/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://catena.fyi/instantia/">
+<meta property="og:title" content="Instantia — Find the input that breaks the claim">
+<meta property="og:description" content="Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.">
+<meta property="og:image" content="https://catena.fyi/instantia/favicon.png">
+<meta name="twitter:card" content="summary">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="icon" type="image/png" href="./favicon.png" sizes="128x128">
+<link rel="icon" href="./favicon.ico" sizes="any">
+<link rel="stylesheet" href="./style.css">
+<script src="./site.js" defer></script>
+</head>
+<body>
+<div class="site" data-page="lead" data-name="Instantia" data-default="verdict" style="--accent-l:#b52a2a;--accent-d:#ff8a8a;--second-l:#97530d;--second-d:#f4bc74">
+<a href="#main" class="skip">Skip to content</a>
+<header><div class="wrap top">
+<a class="brand" href="#counterexample" aria-label="Instantia home">
+<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M18 3.5 32.5 18 18 32.5 3.5 18Z"/><path class="mk-b" d="M18 11.5v8.5M18 24.5v.2"/></svg>instantia</a>
+<nav class="primary" aria-label="Instantia">
+  <a href="#counterexample">Counterexample</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
+</nav>
+<nav class="network" aria-label="Ecosystem"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/instantia" target="_blank" rel="noopener">GitHub ↗</a></nav>
+<a class="action" data-brief href="./agents.md"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="7" width="11" height="11" rx="2"/><path d="M4 13H3a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h8a1 1 0 0 1 1 1v1"/></svg>Copy setup brief</a>
+</div></header>
+<div class="wrap shell">
+<div role="status" class="copy-status"></div>
+<textarea id="agent-instructions" class="brief-field" hidden readonly aria-label="Setup brief"># Try Instantia locally
+
+Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.
+
+- Source: https://github.com/WillBeebe/instantia
+- Collection: https://catena.fyi (Catena, infrastructure for verifiable multi-agent cooperation)
+
+## Get Instantia
+
+Use Git and Go 1.26 or newer on macOS or Linux. The first build downloads the pinned public modules.
+
+```sh
+git clone https://github.com/WillBeebe/instantia.git
+cd instantia
+go build -o bin/instantia ./cmd/instantia
+```
+
+## Run the demo
+
+The compiled demo needs no model, server or network connection. The fixed suite finds four failures in eight cases, then zero in the corrected revision.
+
+```sh
+bin/instantia demo
+```
+
+## Explore from a seed
+
+Start from a lunchtime input that passes. The search tests date boundaries and tries smaller inputs, up to 41 unique probes.
+
+```sh
+bin/instantia explore -revision before -seed '2024-03-01T12:30:00+01:00'
+```
+
+## Limits
+
+Keep evidence local by default and retain the trusted claim digest independently. A successful run covers only the cases tried.
+</textarea>
+<noscript><p>Read the walkthrough below or <a href="./agents.md">open the setup brief</a>. The interactive checks need JavaScript.</p></noscript>
+<main id="main" tabindex="-1">
+<section class="view" id="counterexample" aria-label="Counterexample">
+  <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; Experiment</div>
+  <h1 tabindex="-1">Find the input that breaks the claim.</h1>
+  <p class="deck">Two builds can match byte for byte and still give the wrong answer. Instantia finds a failing input, lets another operator replay it and keeps the failure as a regression test.</p>
+  <div class="panel">
+    <div class="bar between">
+      <span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M5 6v8m2 0h3q5 0 5-5V6"/><circle cx="5" cy="4" r="2"/><circle cx="15" cy="4" r="2"/><circle cx="5" cy="16" r="2"/></svg>Replay a calendar bug</span>
+      <span class="sub">instantia <span class="path">/ demo</span></span>
+    </div>
+    <div class="map" data-active="verdict">
+      <svg class="lines" viewBox="0 0 1000 320" preserveAspectRatio="none" fill="none" stroke="currentColor" aria-hidden="true">
+<g class="branch c-warm" data-branch="first">
+<path d="M 0 160 C 156 120 185 98 378 58 M 622 58 C 815 18 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 94 378 58 M 622 58 C 815 22 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 90 378 58 M 622 58 C 815 26 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 86 378 58 M 622 58 C 815 30 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 82 378 58 M 622 58 C 815 34 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 78 378 58 M 622 58 C 815 38 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 74 378 58 M 622 58 C 815 42 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 70 378 58 M 622 58 C 815 46 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 66 378 58 M 622 58 C 815 50 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 62 378 58 M 622 58 C 815 54 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 58 378 58 M 622 58 C 815 58 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 54 378 58 M 622 58 C 815 62 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 50 378 58 M 622 58 C 815 66 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 46 378 58 M 622 58 C 815 70 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 42 378 58 M 622 58 C 815 74 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 38 378 58 M 622 58 C 815 78 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 34 378 58 M 622 58 C 815 82 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 30 378 58 M 622 58 C 815 86 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 26 378 58 M 622 58 C 815 90 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 22 378 58 M 622 58 C 815 94 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 18 378 58 M 622 58 C 815 98 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+<g class="branch c-warm" data-branch="replay">
+<path d="M 0 160 C 156 120 185 200 378 160 M 622 160 C 815 120 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 196 378 160 M 622 160 C 815 124 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 192 378 160 M 622 160 C 815 128 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 188 378 160 M 622 160 C 815 132 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 184 378 160 M 622 160 C 815 136 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 180 378 160 M 622 160 C 815 140 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 176 378 160 M 622 160 C 815 144 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 172 378 160 M 622 160 C 815 148 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 168 378 160 M 622 160 C 815 152 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 164 378 160 M 622 160 C 815 156 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 160 378 160 M 622 160 C 815 160 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 156 378 160 M 622 160 C 815 164 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 152 378 160 M 622 160 C 815 168 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 148 378 160 M 622 160 C 815 172 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 144 378 160 M 622 160 C 815 176 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 140 378 160 M 622 160 C 815 180 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 136 378 160 M 622 160 C 815 184 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 132 378 160 M 622 160 C 815 188 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 128 378 160 M 622 160 C 815 192 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 124 378 160 M 622 160 C 815 196 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 120 378 160 M 622 160 C 815 200 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+<g class="branch c-warm" data-branch="local">
+<path d="M 0 160 C 156 120 185 302 378 262 M 622 262 C 815 222 844 200 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 124 185 298 378 262 M 622 262 C 815 226 844 196 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 128 185 294 378 262 M 622 262 C 815 230 844 192 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 132 185 290 378 262 M 622 262 C 815 234 844 188 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 136 185 286 378 262 M 622 262 C 815 238 844 184 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 140 185 282 378 262 M 622 262 C 815 242 844 180 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 144 185 278 378 262 M 622 262 C 815 246 844 176 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 148 185 274 378 262 M 622 262 C 815 250 844 172 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 152 185 270 378 262 M 622 262 C 815 254 844 168 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 156 185 266 378 262 M 622 262 C 815 258 844 164 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 160 185 262 378 262 M 622 262 C 815 262 844 160 1000 160" stroke-opacity=".82"/>
+<path d="M 0 160 C 156 164 185 258 378 262 M 622 262 C 815 266 844 156 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 168 185 254 378 262 M 622 262 C 815 270 844 152 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 172 185 250 378 262 M 622 262 C 815 274 844 148 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 176 185 246 378 262 M 622 262 C 815 278 844 144 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 180 185 242 378 262 M 622 262 C 815 282 844 140 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 184 185 238 378 262 M 622 262 C 815 286 844 136 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 188 185 234 378 262 M 622 262 C 815 290 844 132 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 192 185 230 378 262 M 622 262 C 815 294 844 128 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 196 185 226 378 262 M 622 262 C 815 298 844 124 1000 160" stroke-opacity=".28"/>
+<path d="M 0 160 C 156 200 185 222 378 262 M 622 262 C 815 302 844 120 1000 160" stroke-opacity=".28"/>
+</g>
+</svg>
+      <a href="#counterexample/claim" class="hub start t-accent" data-node="claim">
+        <span class="emblem"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="4" y="6" width="24" height="22" rx="2"/><path d="M4 12h24M10 3v6M22 3v6M10 18h4M18 18h4M10 23h4"/></svg></span>
+        <span class="name">Claim<small>Signed</small></span></a>
+      <div class="checks"><a href="#counterexample/first" data-node="first" class="t-warn"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4 4"/><path d="M12 8v5m0 3v.1"/></svg><span>First run<small>February 29</small></span></a><a href="#counterexample/replay" data-node="replay" class="t-warn"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4 4"/><path d="M12 8v5m0 3v.1"/></svg><span>Replay<small>Same failure</small></span></a><a href="#counterexample/local" data-node="local" class="t-warn"><svg class="badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="4 4"/><path d="M12 8v5m0 3v.1"/></svg><span>Local run<small>Agrees</small></span></a></div>
+      <a href="#counterexample/verdict" class="hub end t-warn" data-node="verdict">
+        <span class="emblem"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M16 4 30 27H2Z"/><path d="M16 12v8M16 23.5v.5" stroke-width="2.3" stroke-linecap="round"/></svg></span>
+        <span class="name">Verdict<small>Confirmed</small></span></a>
+    </div>
+    <div class="outcome between"><div role="status"><p data-caption="claim"><strong>Keep the date in the supplied time zone.</strong> A formatter claims to preserve the calendar date. The first revision converts to UTC before reading it.</p><p data-caption="first"><strong>March 1 comes back as February 29.</strong> In UTC it is still February 29, so a formatter that converts first answers with the wrong day.</p><p data-caption="replay"><strong>A second key reproduces it.</strong> An Instantia reviewer checks the original input and signs a second observation.</p><p data-caption="local"><strong>Your own machine agrees.</strong> The local verifier runs the installed Go functions from the same source, never a downloaded executable.</p><p data-caption="verdict" class="is-default"><strong>Confirmed, and the candidate is blocked.</strong> Both signed runs and the local recomputation agree on the failure. The gate exits 2.</p></div>
+      <a class="more inspect-link" href="#inspector/verdict">Inspect evidence →</a>
+    </div>
+  </div>
+  <div class="foot between"><a href="https://github.com/WillBeebe/instantia/blob/main/docs/PROTOCOL.md" target="_blank" rel="noopener">View the replay protocol ↗</a><a href="#guide">Run it locally →</a></div>
+  <div class="features"><div><h3>A failure someone else can replay</h3><p>The failing input is signed, replayed under a separate key and recomputed locally. Three evaluations have to agree.</p></div><div><h3>Search out from a passing input</h3><p><code>explore</code> probes date boundaries and tries smaller inputs. One passing lunchtime seed yields 38 cases and 16 failures.</p></div><div><h3>Kept as a regression test</h3><p><code>regress</code> retests every recorded failure against a later revision. Old evidence does not approve a new claim.</p></div></div>
+</section>
+
+<section class="view" id="inspector" aria-label="Inspector">
+  <h1 tabindex="-1">Inspect the counterexample.</h1>
+  <p class="deck">See the input, the wrong answer and who reproduced it. Change a byte in the input to see the digest move.</p>
+  <div class="panel">
+    <div class="bar between"><span class="eyebrow">Replay a calendar bug</span><span class="sub">Calendar exercise · fixed suite</span></div>
+    <div class="split">
+      <nav class="timeline interactive" aria-label="Evidence records"><a href="#inspector/claim" data-step="claim"><i></i><span>Claim<small>Signed</small></span></a><a href="#inspector/first" data-step="first"><i></i><span>First run<small>February 29</small></span></a><a href="#inspector/replay" data-step="replay"><i></i><span>Replay<small>Same failure</small></span></a><a href="#inspector/local" data-step="local"><i></i><span>Local run<small>Agrees</small></span></a><a href="#inspector/verdict" data-step="verdict"><i></i><span>Verdict<small>Confirmed</small></span></a></nav>
+      <div class="reading">
+        <div aria-live="polite">
+        <article data-record="claim" class="t-accent">
+          <div class="between"><span class="eyebrow">Record 01 / 05</span>
+            <span class="status">Signed</span></div>
+          <h2>Keep the date in the supplied time zone</h2><p>The fixed suite has eight cases. This input is one of them: half past midnight on March 1, in a zone one hour ahead of UTC. The expected answer is March 1.</p>
+          <dl><dt>Command</dt><dd>instantia demo</dd><dt>Fixed suite</dt><dd>8 cases</dd></dl>
+          
+          <div class="artifact" data-size="25" data-digest="a9fa811c22ddb9d09113ef03173b764142517caceef1624d2951ced0e104acd7">
+            <label for="bytes-instantia-claim">Output · input</label>
+            <textarea id="bytes-instantia-claim" rows="1" spellcheck="false" maxlength="2048">2024-03-01T00:30:00+01:00</textarea>
+            <div class="hash">SHA-256 · 25 bytes <code>a9fa811c22ddb9d09113ef03173b764142517caceef1624d2951ced0e104acd7</code></div>
+            <div class="check actions interactive">
+              <button class="small" type="button" data-check>Check bytes</button>
+              <button class="plain" type="button" data-reset>Reset</button>
+              <span role="status"></span>
+            </div>
+          </div>
+        </article>
+        <article data-record="first" class="t-warn">
+          <div class="between"><span class="eyebrow">Record 02 / 05</span>
+            <span class="status">February 29</span></div>
+          <h2>March 1 comes back as February 29</h2><p>The fixed suite finds four failures in eight cases in the first revision, and zero in the correction. Both builds of the first revision reproduce the error exactly.</p>
+          <dl><dt>Revision</dt><dd>before</dd><dt>Expected</dt><dd>March 1</dd></dl>
+          
+        </article>
+        <article data-record="replay" class="t-warn">
+          <div class="between"><span class="eyebrow">Record 03 / 05</span>
+            <span class="status">Same failure</span></div>
+          <h2>A second key reproduces it</h2><p>A consumer checks both signatures and runs the same suite locally. Missing observations or a disagreement block the gate.</p>
+          <dl><dt>Command</dt><dd>instantia verify</dd><dt>Observations</dt><dd>2 · separate keys</dd></dl>
+          
+        </article>
+        <article data-record="local" class="t-warn">
+          <div class="between"><span class="eyebrow">Record 04 / 05</span>
+            <span class="status">Agrees</span></div>
+          <h2>Your own machine agrees</h2><p>All three evaluations must agree. If a run is unavailable or the observations differ, the verdict is <code>inconclusive</code> and the gate still blocks.</p>
+          <dl><dt>Check</dt><dd>local recomputation</dd><dt>Runs a download</dt><dd>Never</dd></dl>
+          
+        </article>
+        <article data-record="verdict" class="t-warn">
+          <div class="between"><span class="eyebrow">Record 05 / 05</span>
+            <span class="status">Confirmed</span></div>
+          <h2>Confirmed, and the candidate is blocked</h2><p>The verdict is <code>confirmed_counterexample</code>. Only <code>no_counterexample_in_suite</code> passes the gate. A finding can earn credit for delivery while still blocking the candidate. <code>regress</code> retests the same failures against the correction.</p>
+          <dl><dt>Command</dt><dd>instantia gate</dd><dt>Exit</dt><dd>2</dd></dl>
+          
+        </article></div>
+        <p class="hint byte-help">Your browser checks the size and SHA-256 digest of the example bytes locally. Run the CLI to replay the suite.</p>
+        <div class="between actions interactive"><a class="see-node" href="#counterexample">← View in counterexample</a><a class="more next" href="#inspector/replay">Next record →</a></div>
+      </div>
+    </div>
+  </div>
+  <div class="notes"><details><summary>What does a passing run prove?</summary><p>A counterexample refutes the stated rule. A successful run covers only the cases tried. Approval still requires the full agreed suite.</p></details><details><summary>How does Nectere require replay?</summary><p>Nectere accepts an approved claim digest in <code>counterexample_sha256</code> on a task. At submission and acceptance it verifies the signatures, replays the installed calendar suite and derives the verdict.</p><a href="https://github.com/WillBeebe/nectere/blob/main/docs/COOPERATION_CLI.md#require-a-behavioral-check" target="_blank" rel="noopener">Require a behavioral check ↗</a></details><details><summary>What are the verdicts?</summary><p><code>confirmed_counterexample</code> and <code>inconclusive</code> both exit 2 from <code>gate</code>. <code>no_counterexample_in_suite</code> exits 0. An invalid document, signature, pin or plan exits 1.</p></details><details><summary>Can I test my own domain?</summary><p>The CLI supports two built-in calendar revisions. To test another domain, supply a trusted local Go runner and an independently reviewed set of examples.</p></details></div>
+</section>
+
+<section class="view" id="guide" aria-label="Guide">
+  <div class="opening">
+    <div>
+      <div class="eyebrow">Instantia &nbsp; / &nbsp; Quick start</div>
+      <h1 tabindex="-1">Your first<br><em>counterexample.</em></h1>
+      <p class="deck">Run the calendar demo offline. Then search outward from an input that passes and watch it find failures.</p>
+    </div>
+    <svg viewBox="0 0 512 320" aria-hidden="true" class="engraving" fill="none" stroke="currentColor" stroke-width="1">
+<g class="e-a">
+<polygon points="204.0,20.0 325.2,230.0 82.8,230.0"/>
+<polygon points="211.1,25.2 317.2,233.5 83.7,221.3"/>
+<polygon points="217.6,30.7 309.2,236.4 85.2,212.9"/>
+<polygon points="223.6,36.5 301.1,238.7 87.3,204.8"/>
+<polygon points="228.9,42.6 293.2,240.3 89.9,197.1"/>
+<polygon points="233.8,48.9 285.3,241.3 92.9,189.8"/>
+<polygon points="238.0,55.4 277.6,241.7 96.4,182.9"/>
+<polygon points="241.6,62.0 270.1,241.6 100.3,176.4"/>
+<polygon points="244.7,68.6 262.8,240.9 104.5,170.5"/>
+<polygon points="247.1,75.4 255.7,239.7 109.1,165.0"/>
+<polygon points="249.0,82.1 249.0,237.9 114.0,160.0"/>
+<polygon points="250.3,88.7 242.6,235.7 119.1,155.6"/>
+<polygon points="251.0,95.3 236.5,233.1 124.4,151.6"/>
+<polygon points="251.2,101.7 230.9,230.0 129.9,148.3"/>
+<polygon points="250.8,108.0 225.6,226.6 135.5,145.4"/>
+<polygon points="250.0,114.0 220.8,222.8 141.2,143.2"/>
+<polygon points="248.6,119.9 216.5,218.7 146.9,141.5"/>
+<polygon points="246.7,125.4 212.6,214.3 152.7,140.3"/>
+<polygon points="244.5,130.6 209.2,209.7 158.3,139.7"/>
+<polygon points="241.7,135.5 206.4,204.9 163.9,139.6"/>
+<polygon points="238.6,140.0 204.0,200.0 169.4,140.0"/>
+<polygon points="235.2,144.1 202.2,195.0 174.6,140.9"/>
+</g>
+<g class="e-b">
+<polygon points="308.0,20.0 429.2,230.0 186.8,230.0"/>
+<polygon points="300.9,25.2 428.3,221.3 194.8,233.5"/>
+<polygon points="294.4,30.7 426.8,212.9 202.8,236.4"/>
+<polygon points="288.4,36.5 424.7,204.8 210.9,238.7"/>
+<polygon points="283.1,42.6 422.1,197.1 218.8,240.3"/>
+<polygon points="278.2,48.9 419.1,189.8 226.7,241.3"/>
+<polygon points="274.0,55.4 415.6,182.9 234.4,241.7"/>
+<polygon points="270.4,62.0 411.7,176.4 241.9,241.6"/>
+<polygon points="267.3,68.6 407.5,170.5 249.2,240.9"/>
+<polygon points="264.9,75.4 402.9,165.0 256.3,239.7"/>
+<polygon points="263.0,82.1 398.0,160.0 263.0,237.9"/>
+<polygon points="261.7,88.7 392.9,155.6 269.4,235.7"/>
+<polygon points="261.0,95.3 387.6,151.6 275.5,233.1"/>
+<polygon points="260.8,101.7 382.1,148.3 281.1,230.0"/>
+<polygon points="261.2,108.0 376.5,145.4 286.4,226.6"/>
+<polygon points="262.0,114.0 370.8,143.2 291.2,222.8"/>
+<polygon points="263.4,119.9 365.1,141.5 295.5,218.7"/>
+<polygon points="265.3,125.4 359.3,140.3 299.4,214.3"/>
+<polygon points="267.5,130.6 353.7,139.7 302.8,209.7"/>
+<polygon points="270.3,135.5 348.1,139.6 305.6,204.9"/>
+<polygon points="273.4,140.0 342.6,140.0 308.0,200.0"/>
+<polygon points="276.8,144.1 337.4,140.9 309.8,195.0"/>
+</g>
+</svg>
+  </div>
+  <div class="folio between"><h2>Run it locally</h2><span class="eyebrow interactive folio-step">Step 01 of 03</span></div>
+  <nav class="chapters interactive" aria-label="Getting started"><a href="#guide/start"><i>01</i>Get Instantia</a><a href="#guide/demo"><i>02</i>Run the demo</a><a href="#guide/explore"><i>03</i>Explore from a seed</a></nav>
+  <div class="chapters-body"><article data-chapter="start"><p>Use Git and Go 1.26 or newer on macOS or Linux. The first build downloads the pinned public modules.</p><div class="commands"><pre><code>git clone https://github.com/WillBeebe/instantia.git
+cd instantia
+go build -o bin/instantia ./cmd/instantia</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more interactive" href="#guide/demo">Run the demo →</a></article><article data-chapter="demo"><p>The compiled demo needs no model, server or network connection. The fixed suite finds four failures in eight cases, then zero in the corrected revision.</p><div class="commands"><pre><code>bin/instantia demo</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more interactive" href="#guide/explore">Explore from a seed →</a></article><article data-chapter="explore"><p>Start from a lunchtime input that passes. The search tests date boundaries and tries smaller inputs, up to 41 unique probes.</p><div class="commands"><pre><code>bin/instantia explore -revision before -seed &#x27;2024-03-01T12:30:00+01:00&#x27;</code></pre><button class="small interactive" type="button" data-copy>Copy commands</button></div><a class="more" href="#inspector/first">Inspect the counterexample →</a></article></div>
+  <div class="foot between"><span>Go 1.26+ · Apache 2.0</span><a href="https://github.com/WillBeebe/instantia" target="_blank" rel="noopener">Read the README ↗</a></div>
+  <div class="notes"><details><summary>How do I rehearse all three roles?</summary><p>With Python 3.11 or newer, the rehearsal creates disposable keys, signs the generated suite, replays it in separate invocations, blocks the first revision and retests all 16 failures against the correction.</p><div class="commands"><pre><code>./scripts/rehearse.sh</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details><details><summary>How do I run the cooperation drill?</summary><p>The drill records the failure, verifies delivery of its evidence and shows which conclusions need another check. Red and amber rows on the resulting page are intentional.</p><div class="commands"><pre><code>out=$(mktemp -d)
+bin/instantia drill -build -out &quot;$out/run&quot; &gt; &quot;$out/result.json&quot;</code></pre><button class="small interactive" type="button" data-copy>Copy</button></div></details></div>
+</section>
+</main>
+<footer class="between"><nav class="network" aria-label="Resources"><a href="https://catena.fyi/" target="_blank" rel="noopener">Catena ↗</a><a href="https://nexum.fyi/" target="_blank" rel="noopener">Nexum ↗</a><a href="https://comlink.fyi/" target="_blank" rel="noopener">Comlink ↗</a><a href="https://nectere.fyi/" target="_blank" rel="noopener">Nectere ↗</a><a href="https://github.com/WillBeebe/instantia" target="_blank" rel="noopener">GitHub ↗</a><a href="./agents.md">agents.md</a></nav><span>Experimental · Apache 2.0</span></footer>
+</div>
+</div>
+</body>
+</html>

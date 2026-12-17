@@ -1,8 +1,22 @@
-# Instantia
+<p align="center">
+  <img src="site/logo.svg" width="72" height="72" alt="Instantia" />
+</p>
 
-**Find an input that breaks a claim. Let another operator replay it. Keep the failure as a regression test.**
+<h1 align="center">Instantia</h1>
 
-[Implementation plan](docs/PLAN.md) · [Replay protocol](docs/PROTOCOL.md) · [Nectere gate](examples/nectere/README.md) · [Ecosystem roadmap](https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md#experiments)
+<p align="center">
+  <strong>Find the input that breaks the claim.</strong><br />
+  Let another operator replay it and keep the failure as a regression test.
+</p>
+
+<p align="center">
+  <a href="site/agents.md">Agent Brief</a> ·
+  <a href="docs/PLAN.md">Implementation Plan</a> ·
+  <a href="docs/PROTOCOL.md">Replay Protocol</a> ·
+  <a href="examples/nectere/README.md">Nectere Gate</a> ·
+  <a href="https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md#experiments">Ecosystem Roadmap</a> ·
+  <a href="https://catena.fyi">Catena</a>
+</p>
 
 Instantia is an experimental Go library and offline CLI. Two builds can match byte for byte and still give the wrong answer. The example asks a formatter to preserve the calendar date in the supplied time zone.
 
@@ -88,3 +102,7 @@ go test -race -count=1 ./...
 ```
 
 [CI](.github/workflows/ci.yml) also exercises pinned Nectere and Comlink sources. The [plan](docs/PLAN.md) lists the remaining independent-operator and live transport checks. Apache 2.0, see [LICENSE](LICENSE).
+
+## Website
+
+The static site for Instantia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
