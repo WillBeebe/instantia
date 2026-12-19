@@ -14,8 +14,17 @@
   <a href="docs/PLAN.md">Implementation Plan</a> ·
   <a href="docs/PROTOCOL.md">Replay Protocol</a> ·
   <a href="examples/nectere/README.md">Nectere Gate</a> ·
-  <a href="https://github.com/WillBeebe/nexum/blob/main/docs/ECOSYSTEM_ROADMAP.md#experiments">Ecosystem Roadmap</a> ·
-  <a href="https://catena.fyi">Catena</a>
+  <a href="https://github.com/WillBeebe/catena/blob/main/ROADMAP.md">Ecosystem Roadmap</a> ·
+  <a href="https://catena.fyi/instantia/">Experiment · Catena collection</a>
+</p>
+
+<p align="center">
+  <a href="https://catena.fyi/">Catena</a> ·
+  <a href="https://comlink.fyi/">Comlink</a> ·
+  <a href="https://nexum.fyi/">Nexum</a> ·
+  <a href="https://fari.fyi/">Fari</a> ·
+  <a href="https://nectere.fyi/">Nectere</a> ·
+  <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
 
 Instantia is an experimental Go library and offline CLI. Two builds can match byte for byte and still give the wrong answer. The example asks a formatter to preserve the calendar date in the supplied time zone.
@@ -105,4 +114,4 @@ go test -race -count=1 ./...
 
 ## Website
 
-The static site for Instantia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. To deploy, set the Vercel root directory to `site`.
+The static site for Instantia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.
