@@ -68,12 +68,12 @@ printf 'Open %s/run/dashboard.html\n' "$out"
 
 Open the local **Legatus dashboard**. The red or amber observations are intentional. A successful drill records the failure, verifies delivery of its evidence and demonstrates which conclusions need another check. The dashboard cannot approve a release.
 
-The optional `-build` flag uses Forma to compile the approved source twice with separate caches for Linux/amd64. Testis and Speculum compare the signed artifacts. Without the flag, the fast drill compares two copies of the source. The local verifier runs the installed Go functions from the same source, never a downloaded executable. The [Linux CI check](reproduction/README.md#compare-the-linux-binary-with-the-signed-replay) also executes a local build after checking its digest against the reproduced binary. All signers and both simulated labs in this exercise share one machine and operator.
+The optional `-build` flag uses the local `forma` package to compile the approved source twice with separate caches for Linux/amd64. Speculum (`speculum/witness`) compares the signed artifacts. Without the flag, the fast drill compares two copies of the source. The local verifier runs the installed Go functions from the same source, never a downloaded executable. The [Linux CI check](reproduction/README.md#compare-the-linux-binary-with-the-signed-replay) also executes a local build after checking its digest against the reproduced binary. All signers and both simulated labs in this exercise share one machine and operator.
 
 | Question | Integration you can exercise |
 | --- | --- |
 | Who could review the claim, under what terms and with what resources? | [Forum, Pactum and Fabrica](admission/README.md) rehearse discovery, agreement and reservation. All are advisory in this exercise. |
-| Do the artifacts match and can delivery recover? | [Tessera, Forma, Speculum, Testis, Portus and Casus](reproduction/README.md) check roles, artifact equality, disagreement, interruption, duplicate delivery and replay. |
+| Do the artifacts match and can delivery recover? | [Speculum (`tessera` + `witness`), local Forma, Portus and Casus](reproduction/README.md) check roles, artifact equality, disagreement, interruption, duplicate delivery and replay. |
 | Can another reviewer check the evidence receipt? | [Nexum and Fides](settlement/README.md) verify the signed delivery and disclosed history. [Comlink](transport/README.md) carries the handoff format. Portus separately resumes the proof transfer. |
 | How many cases failed and what needs another check? | [Concordia and Vestigium](lab/study.go) combine signed counts and identify stale conclusions. [Nectere](examples/nectere/README.md) can check the study, preview the queue or gate a Linux pipeline. [Legatus](lab/drill.go) renders six reports offline. |
 

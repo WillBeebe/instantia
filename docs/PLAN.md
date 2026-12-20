@@ -16,7 +16,7 @@ Use the calendar example as a permanent control. Identical binaries can produce 
 | Find the failure | [Calendar adapter](../calendar/explore.go) | Search at most 41 unique cases. Preserve passing reductions. Keep the shortest failing input tested and every other failure for regression. |
 | Find a reviewer | [Forum](../admission/eligibility.go) | The synthetic listing is scoped to this claim. No claim of general competence follows. |
 | Agree on a budget | [Pactum and Fabrica](../admission/README.md) | Two approvals and a simulated one-minute reservation. Authorization remains false. This rehearsal is separate from the actual local run. |
-| Establish what was built | [Tessera, Forma, Testis and Speculum](../reproduction/README.md) | Two distinct signing keys. Optional cold builds on the same host. Check missing, different and replayed answers independently. |
+| Establish what was built | [Speculum (`tessera` + `witness`) and local Forma](../reproduction/README.md) | Two distinct signing keys. Optional cold builds on the same host. Check missing, different and replayed answers independently. |
 | Verify delivery | [Nexum and Fides](../settlement/README.md) | Verify the bytes against a signed handoff and account for one disclosed delivery. The worker can earn credit for finding a defect. |
 | Move the evidence | [Comlink](../transport/README.md) and [Portus](../lab/delivery.go) | Verify the handoff across temporary stores. Interrupt and resume the evidence transfer separately. The CLI places no calls. |
 | Decide what changed | [Concordia and Vestigium](../lab/study.go) | Verify a sample-weighted failure fraction across disjoint synthetic cohorts. A revision marks the affected aggregate and its release decision stale. |

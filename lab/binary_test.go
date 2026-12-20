@@ -12,7 +12,7 @@ import (
 
 	"github.com/WillBeebe/instantia"
 	"github.com/WillBeebe/instantia/calendar"
-	"github.com/WillBeebe/testis/forma"
+	"github.com/WillBeebe/instantia/forma"
 )
 
 // This optional check executes only locally compiled, embedded fixture code.
@@ -70,7 +70,7 @@ func TestCompiledCalendar(t *testing.T) {
 			}
 			digest := instantia.SHA256(compiled)
 			if revision == "before" && digest != rep.CandidateSHA256 {
-				t.Fatal("binary differs from the artifact verified by Testis")
+				t.Fatal("binary differs from the artifact verified by Speculum witness")
 			}
 			t.Logf("verified local build %s", digest)
 			if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" {

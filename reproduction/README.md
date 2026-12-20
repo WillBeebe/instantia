@@ -4,8 +4,8 @@
 
 Run the exercise on Linux or macOS with `go test -race ./reproduction`. Portus needs a temporary filesystem that supports file locks and hard links. The candidate must contain at least two bytes so that a partial delivery can resume.
 
-1. Tessera pairs two ephemeral identities. Testis binds the candidate SHA-256 as the source and the approved claim SHA-256 as the recipe for this copy. Changing either digest invalidates the request. The exported `Open` adapter accepts separately retained fingerprints for a caller's own request.
-2. Testis and Speculum distinguish a missing reply from a signed one-byte disagreement on a separate request. Replaying a valid reply across requests fails.
+1. `speculum/tessera` pairs two ephemeral identities. `speculum/witness` binds the candidate SHA-256 as the source and the approved claim SHA-256 as the recipe for this copy. Changing either digest invalidates the request. The exported `Open` adapter accepts separately retained fingerprints for a caller's own request.
+2. Speculum (`speculum` and `speculum/witness`) distinguishes a missing reply from a signed one-byte disagreement on a separate request. Replaying a valid reply across requests fails.
 3. Portus rejects corrupted bytes, stops halfway through the approved transfer, resumes with a fresh reader and refuses a duplicate. Speculum compares the delivered file with the owner's copy.
 4. Casus checks these observations. Its exit fields follow the Portus CLI convention, derived from the library's actual errors. The JSON report contains digests and outcomes. Verifying a real exchange separately requires the original signed evidence, trusted pins and artifacts.
 
@@ -21,7 +21,7 @@ Behavioral replay runs the installed formatter. The separate Forma builds target
 
 ## Compare the Linux binary with the signed replay
 
-On Linux/amd64, the opt-in [compiled fixture check](../lab/binary_test.go) repeats the approved build from the embedded source. Before executing that local build it compares its digest with the artifact that Testis compared and Portus delivered in the local drill. It runs the same eight fixed and 38 generated examples against both revisions. On other hosts it checks the build digest and skips execution. The report is a local test input. Authenticating someone else's build requires the original attestations and separate pins.
+On Linux/amd64, the opt-in [compiled fixture check](../lab/binary_test.go) repeats the approved build from the embedded source. Before executing that local build it compares its digest with the artifact that Speculum witness compared and Portus delivered in the local drill. It runs the same eight fixed and 38 generated examples against both revisions. On other hosts it checks the build digest and skips execution. The report is a local test input. Authenticating someone else's build requires the original attestations and separate pins.
 
 ```sh
 out=$(mktemp -d)

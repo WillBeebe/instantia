@@ -7,16 +7,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/WillBeebe/testis/forma"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/WillBeebe/casus"
+	"github.com/WillBeebe/instantia/forma"
 	"github.com/WillBeebe/nexum/v3/nex"
 	"github.com/WillBeebe/speculum"
-	"github.com/WillBeebe/testis"
-	"github.com/WillBeebe/testis/tessera"
+	"github.com/WillBeebe/speculum/tessera"
+	"github.com/WillBeebe/speculum/witness"
 )
 
 // Report summarizes a local drill. It carries neither signing material nor
@@ -35,15 +35,15 @@ type Report struct {
 	Casus               casus.Result `json:"casus"`
 }
 
-// Open checks a Testis request against locally retained pins. In this drill
-// the operation is an exact copy of the candidate under the approved claim.
-// Source pins those bytes and Recipe pins the claim that defines the check.
-func Open(pairRecord []byte, pairSHA256, claimSHA256, candidateSHA256 string, request nex.SignedPacket, now time.Time) (*testis.Job, error) {
+// Open checks a Speculum witness challenge against locally retained pins. In
+// this drill the operation is an exact copy of the candidate under the approved
+// claim. Source pins those bytes and Recipe pins the claim that defines the check.
+func Open(pairRecord []byte, pairSHA256, claimSHA256, candidateSHA256 string, request nex.SignedPacket, now time.Time) (*witness.Job, error) {
 	pair, err := tessera.Verify(pairRecord, pairSHA256)
 	if err != nil {
 		return nil, err
 	}
-	return testis.Open(testis.Pair(pair), testis.Inputs{Source: candidateSHA256, Recipe: claimSHA256}, request, now)
+	return witness.Open(witness.Pair(pair), witness.Inputs{Source: candidateSHA256, Recipe: claimSHA256}, request, now)
 }
 
 // Run attests two copies of candidate, then tests delivery, disagreement and
@@ -54,7 +54,7 @@ func Run(claimSHA256 string, candidate []byte) (Report, error) {
 }
 
 // Build compiles only caller-approved Go source twice in fresh Forma caches.
-// Testis binds both the selected claim and recipe through one commitment.
+// Speculum witness binds both the selected claim and recipe through one commitment.
 func Build(ctx context.Context, claimSHA256 string, source []byte) (Report, error) {
 	if err := speculum.ValidateSHA256(claimSHA256); err != nil {
 		return Report{}, err
@@ -94,11 +94,11 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 		return Report{}, err
 	}
 	now := time.Now().UTC()
-	owner, a, err := speculum.GenerateKeyPair(testis.Owner, now)
+	owner, a, err := speculum.GenerateKeyPair(witness.Owner, now)
 	if err != nil {
 		return Report{}, err
 	}
-	witness, b, err := speculum.GenerateKeyPair(testis.Witness, now)
+	witnessID, b, err := speculum.GenerateKeyPair(witness.Witness, now)
 	if err != nil {
 		return Report{}, err
 	}
@@ -110,8 +110,8 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 	if err != nil {
 		return Report{}, err
 	}
-	inputs := testis.Inputs{Source: source, Recipe: method}
-	request, err := testis.Issue(testis.Pair(pair), inputs, owner.Identity, now)
+	inputs := witness.Inputs{Source: source, Recipe: method}
+	request, err := witness.Issue(witness.Pair(pair), inputs, owner.Identity, now)
 	if err != nil {
 		return Report{}, err
 	}
@@ -140,7 +140,7 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 			return Report{}, err
 		}
 	}
-	original, err := job.Respond(testis.Owner, owner.Identity, left, now)
+	original, err := job.Respond(witness.Owner, owner.Identity, left, now)
 	if err != nil {
 		return Report{}, err
 	}
@@ -148,11 +148,11 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 	if err != nil {
 		return Report{}, err
 	}
-	reply, err := job.Respond(testis.Witness, witness.Identity, right, now)
+	reply, err := job.Respond(witness.Witness, witnessID.Identity, right, now)
 	if err != nil {
 		return Report{}, err
 	}
-	approved, err := job.Verify(testis.Witness, &reply, now)
+	approved, err := job.Verify(witness.Witness, &reply, now)
 	if err != nil {
 		return Report{}, err
 	}
@@ -162,7 +162,7 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 
 	// Use another request so neither role signs contradictory replies to
 	// the same challenge. Change a single byte without changing the size.
-	otherRequest, err := testis.Issue(testis.Pair(pair), inputs, owner.Identity, now)
+	otherRequest, err := witness.Issue(witness.Pair(pair), inputs, owner.Identity, now)
 	if err != nil {
 		return Report{}, err
 	}
@@ -177,11 +177,11 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 	if err := os.WriteFile(conflictFile, changed, 0600); err != nil {
 		return Report{}, err
 	}
-	otherOwner, err := other.Respond(testis.Owner, owner.Identity, left, now)
+	otherOwner, err := other.Respond(witness.Owner, owner.Identity, left, now)
 	if err != nil {
 		return Report{}, err
 	}
-	otherWitness, err := other.Respond(testis.Witness, witness.Identity, conflictFile, now)
+	otherWitness, err := other.Respond(witness.Witness, witnessID.Identity, conflictFile, now)
 	if err != nil {
 		return Report{}, err
 	}
@@ -192,7 +192,7 @@ func exercise(claimSHA256, method, source string, candidate, second []byte) (Rep
 	if conflict.FirstDifference == nil || *conflict.FirstDifference != int64(offset) {
 		return Report{}, errors.New("signed disagreement did not locate the changed byte")
 	}
-	if _, err := other.Verify(testis.Witness, &reply, now); err == nil {
+	if _, err := other.Verify(witness.Witness, &reply, now); err == nil {
 		return Report{}, errors.New("accepted a witness reply from a different request")
 	}
 

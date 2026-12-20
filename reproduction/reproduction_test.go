@@ -12,8 +12,8 @@ import (
 	"github.com/WillBeebe/casus"
 	"github.com/WillBeebe/instantia/reproduction"
 	"github.com/WillBeebe/speculum"
-	"github.com/WillBeebe/testis"
-	"github.com/WillBeebe/testis/tessera"
+	"github.com/WillBeebe/speculum/tessera"
+	"github.com/WillBeebe/speculum/witness"
 )
 
 func TestRun(t *testing.T) {
@@ -73,11 +73,11 @@ func TestRunRejectsInvalidInputs(t *testing.T) {
 
 func TestOpenBindsPairCandidateClaimAndTime(t *testing.T) {
 	now := time.Now().UTC()
-	owner, a, err := speculum.GenerateKeyPair(testis.Owner, now)
+	owner, a, err := speculum.GenerateKeyPair(witness.Owner, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, b, err := speculum.GenerateKeyPair(testis.Witness, now)
+	_, b, err := speculum.GenerateKeyPair(witness.Witness, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestOpenBindsPairCandidateClaimAndTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	claim, candidate, other := strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)
-	request, err := testis.Issue(testis.Pair(pair), testis.Inputs{Source: candidate, Recipe: claim}, owner.Identity, now)
+	request, err := witness.Issue(witness.Pair(pair), witness.Inputs{Source: candidate, Recipe: claim}, owner.Identity, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestOpenBindsPairCandidateClaimAndTime(t *testing.T) {
 		{"wrong pair", other, claim, candidate, now},
 		{"wrong claim", pin, other, candidate, now},
 		{"wrong candidate", pin, claim, other, now},
-		{"expired", pin, claim, candidate, now.Add(testis.Lifetime)},
+		{"expired", pin, claim, candidate, now.Add(witness.Lifetime)},
 	} {
 		if _, err := reproduction.Open(record, tc.pair, tc.claim, tc.candidate, request, tc.at); err == nil {
 			t.Errorf("accepted %s", tc.name)
