@@ -26,23 +26,26 @@ func TestRequestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof.Handoff.ClaimSignature[0] ^= 1 // The prepared request must be an independent snapshot.
+	proof.Handoff.Claim.Signature[0] ^= 1 // The prepared request must be an independent snapshot.
 	data, err := json.Marshal(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"signing_key", "encryption_key", "Signature", "ClaimSignature"} {
+	for _, key := range []string{"signing_key", "encryption_key", "signature"} {
 		if !bytes.Contains(data, []byte(`"`+key+`":[`)) {
 			t.Fatalf("%s must use the Comlink SDK byte array schema", key)
+		}
+		if bytes.Contains(data, []byte(`"`+key+`":"`)) {
+			t.Fatalf("%s leaked base64 string encoding instead of integer array", key)
 		}
 	}
 	var wire struct {
 		Name      string `json:"name"`
 		Arguments struct {
-			Call               string          `json:"call"`
-			Handoff            nex.TaskHandoff `json:"handoff"`
-			ExpectedTaskID     string          `json:"expected_task_id"`
-			ExpectedResultHash string          `json:"expected_result_hash"`
+			Call               string            `json:"call"`
+			Handoff            nex.TaskHandoffV3 `json:"handoff"`
+			ExpectedTaskID     string            `json:"expected_task_id"`
+			ExpectedResultHash string            `json:"expected_result_hash"`
 		} `json:"arguments"`
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
@@ -85,7 +88,7 @@ func TestRejectTampering(t *testing.T) {
 	if _, err := transport.Prepare("test", pins, proof, evidence); err == nil {
 		t.Fatal("prepared altered standing")
 	}
-	proof.Handoff.ClaimSignature[0] ^= 1
+	proof.Handoff.Claim.Signature[0] ^= 1
 	if _, err := transport.VerifyReceived(pins, proof.Handoff, evidence); err == nil {
 		t.Fatal("accepted altered signature")
 	}

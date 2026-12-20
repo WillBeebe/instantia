@@ -22,10 +22,10 @@ type Request struct {
 
 // Arguments carries the signed Nexum handoff. Evidence travels separately.
 type Arguments struct {
-	Call               string          `json:"call"`
-	Handoff            nex.TaskHandoff `json:"handoff"`
-	ExpectedTaskID     string          `json:"expected_task_id"`
-	ExpectedResultHash string          `json:"expected_result_hash"`
+	Call               string            `json:"call"`
+	Handoff            nex.TaskHandoffV3 `json:"handoff"`
+	ExpectedTaskID     string            `json:"expected_task_id"`
+	ExpectedResultHash string            `json:"expected_result_hash"`
 }
 
 // Prepare verifies a snapshot before returning it. A handset needs a separately
@@ -38,7 +38,7 @@ func Prepare(callID string, pins settlement.Pins, proof settlement.Proof, eviden
 	if err != nil {
 		return Request{}, err
 	}
-	var handoff nex.TaskHandoff
+	var handoff nex.TaskHandoffV3
 	if err := json.Unmarshal(data, &handoff); err != nil {
 		return Request{}, err
 	}
@@ -57,11 +57,11 @@ func Prepare(callID string, pins settlement.Pins, proof settlement.Proof, eviden
 
 // VerifyReceived checks a received handoff with independently retained pins and
 // original evidence. It recomputes the worker's standing for this receipt.
-func VerifyReceived(pins settlement.Pins, handoff nex.TaskHandoff, evidence []byte) (settlement.Report, error) {
+func VerifyReceived(pins settlement.Pins, handoff nex.TaskHandoffV3, evidence []byte) (settlement.Report, error) {
 	standing, err := fides.ComputeStanding(fides.Pins{
 		SubjectID: pins.WorkerID,
 		Handoffs:  []fides.HandoffPin{{TaskID: pins.TaskID, ResultHash: pins.ResultHash}},
-	}, fides.Receipts{Handoffs: []nex.TaskHandoff{handoff}})
+	}, fides.Receipts{Handoffs: []nex.TaskHandoffV3{handoff}})
 	if err != nil {
 		return settlement.Report{}, err
 	}

@@ -33,7 +33,7 @@ func TestComlinkInterop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(dir, "internal", "handset")
+	target := filepath.Join(dir, "internal", "nexumtools")
 	if err := os.WriteFile(filepath.Join(target, "instantia_test.go"), source, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestComlinkInterop(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(target, "instantia.json"), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("go", "test", "-mod=readonly", "-count=1", "-run", "^TestInstantiaInterop$", "./internal/handset")
+	cmd := exec.Command("go", "test", "-mod=readonly", "-count=1", "-run", "^TestInstantiaInterop$", "./internal/nexumtools")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOTOOLCHAIN=local", "GOPROXY=off", "GOSUMDB=off")
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -60,7 +60,7 @@ func TestComlinkInterop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var h nex.TaskHandoff
+	var h nex.TaskHandoffV3
 	if err := json.Unmarshal(received, &h); err != nil {
 		t.Fatal(err)
 	}

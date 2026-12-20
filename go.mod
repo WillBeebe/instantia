@@ -5,13 +5,13 @@ go 1.26.0
 require (
 	github.com/WillBeebe/casus v0.0.0-20261214044438-cac563d65cc6
 	github.com/WillBeebe/concordia v0.0.0-20261213220600-37f632836c2d
-	github.com/WillBeebe/fabrica v0.1.0
+	github.com/WillBeebe/fabrica v0.1.1-0.20261218054245-8ce383d3c4ea
 	github.com/WillBeebe/forum v0.0.0-20261213220523-8840e4b6371b
 	github.com/WillBeebe/legatus v0.0.0-20261214155814-b8b19aac42e1
-	github.com/WillBeebe/nectere v1.8.1-0.20261214171838-d54f5b1184d5
-	github.com/WillBeebe/nexum/v3 v3.5.1-0.20261220213542-3e68fc52740c
+	github.com/WillBeebe/nectere v1.27.0
+	github.com/WillBeebe/nexum/v3 v3.6.0
 	github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670
-	github.com/WillBeebe/speculum v0.0.0-20261220150511-2bed5f67aa00
+	github.com/WillBeebe/speculum v0.0.0-20261220232531-2d3527fc122b
 	github.com/WillBeebe/vestigium v0.0.0-20261214010247-e5575d0e89dd
 )
 

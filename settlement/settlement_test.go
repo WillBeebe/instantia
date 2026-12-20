@@ -66,8 +66,10 @@ func TestReplayWithRetainedPins(t *testing.T) {
 	if r.FidesReceiptRoot != proof.Standing.ReceiptSetRoot || r.TaskID != pins.TaskID || r.ResultHash != pins.ResultHash {
 		t.Fatal("export changed receipts")
 	}
-	if err := nex.VerifyRequiredMethod(exported.Handoff, pins.TaskID, pins.ResultHash, nex.Hash(settlement.Criteria),
-		nex.Hash([2]string{"instantia/replay/v1", claim}), "counterexample", bytes.NewReader(b)); err != nil {
+	if err := nex.VerifyRequiredMethod(exported.Handoff, nex.TaskHandoffV3Pins{
+		ExpectedTaskID:     pins.TaskID,
+		ExpectedResultHash: pins.ResultHash,
+	}, nex.Hash(settlement.Criteria), nex.Hash([2]string{"instantia/replay/v1", claim}), "counterexample", bytes.NewReader(b)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -102,7 +104,7 @@ func TestReplayWithRetainedPins(t *testing.T) {
 	bad := exported
 	bad.Standing.Accepted++
 	reject(pins, bad, b)
-	exported.Handoff.ClaimSignature[0] ^= 1
+	exported.Handoff.Claim.Signature[0] ^= 1
 	reject(pins, exported, b)
 }
 

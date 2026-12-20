@@ -43,8 +43,8 @@ type Pins struct {
 // Proof includes public verification keys and signatures. Keep it separate
 // from the report and supply the original evidence bytes when replaying it.
 type Proof struct {
-	Handoff  nex.TaskHandoff `json:"handoff"`
-	Standing fides.Standing  `json:"standing"`
+	Handoff  nex.TaskHandoffV3 `json:"handoff"`
+	Standing fides.Standing    `json:"standing"`
 }
 
 func methodHash(claim string) string {
@@ -64,11 +64,11 @@ func validate(claim string, evidence []byte) error {
 	return nil
 }
 
-func (p Pins) history(h nex.TaskHandoff) (fides.Pins, fides.Receipts) {
+func (p Pins) history(h nex.TaskHandoffV3) (fides.Pins, fides.Receipts) {
 	return fides.Pins{
 		SubjectID: p.WorkerID,
 		Handoffs:  []fides.HandoffPin{{TaskID: p.TaskID, ResultHash: p.ResultHash}},
-	}, fides.Receipts{Handoffs: []nex.TaskHandoff{h}}
+	}, fides.Receipts{Handoffs: []nex.TaskHandoffV3{h}}
 }
 
 // Run performs a synthetic local handoff and verifies the signed result.
@@ -90,9 +90,13 @@ func Issue(claimSHA256 string, evidence []byte) (Pins, Proof, error) {
 	if err != nil {
 		return Pins{}, Proof{}, err
 	}
+	var witnessID string
+	if len(h.Spec.Stages) == 1 && len(h.Spec.Stages[0].AllowedWitnesses) == 1 {
+		witnessID = h.Spec.Stages[0].AllowedWitnesses[0]
+	}
 	pins := Pins{
 		ClaimSHA256: claimSHA256, TaskID: h.Task.ID(), ResultHash: nex.Hash(h.Result),
-		WorkerID: h.Claim.WorkerID, WitnessID: h.Protocol.Spec.RequiredWitnesses[0],
+		WorkerID: h.Claim.WorkerID, WitnessID: witnessID,
 	}
 	standing, err := fides.ComputeStanding(pins.history(h))
 	if err != nil {
@@ -109,8 +113,10 @@ func Verify(pins Pins, proof Proof, evidence []byte) (Report, error) {
 	}
 	method := methodHash(pins.ClaimSHA256)
 	h := proof.Handoff
-	if err := nex.VerifyRequiredMethod(h, pins.TaskID, pins.ResultHash, nex.Hash(Criteria),
-		method, Slot, bytes.NewReader(evidence)); err != nil {
+	if err := nex.VerifyRequiredMethod(h, nex.TaskHandoffV3Pins{
+		ExpectedTaskID:     pins.TaskID,
+		ExpectedResultHash: pins.ResultHash,
+	}, nex.Hash(Criteria), method, Slot, bytes.NewReader(evidence)); err != nil {
 		return Report{}, fmt.Errorf("settlement: verify delivery: %w", err)
 	}
 	history, receipts := pins.history(h)
@@ -119,8 +125,9 @@ func Verify(pins Pins, proof Proof, evidence []byte) (Report, error) {
 	}
 	s := proof.Standing
 	if s.Coverage != fides.Selected || s.Accepted != 1 || len(s.WitnessIDs) != 1 ||
-		s.WitnessIDs[0] != pins.WitnessID || len(h.Protocol.Spec.RequiredWitnesses) != 1 ||
-		h.Protocol.Spec.RequiredWitnesses[0] != pins.WitnessID {
+		s.WitnessIDs[0] != pins.WitnessID || len(h.Spec.Stages) != 1 ||
+		len(h.Spec.Stages[0].AllowedWitnesses) != 1 ||
+		h.Spec.Stages[0].AllowedWitnesses[0] != pins.WitnessID {
 		return Report{}, errors.New("settlement: expected a single witnessed delivery")
 	}
 	return Report{
