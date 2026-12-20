@@ -10,12 +10,10 @@ github.com/WillBeebe/legatus v0.0.0-20261214155814-b8b19aac42e1 h1:8XcVLpnKPlBdD
 github.com/WillBeebe/legatus v0.0.0-20261214155814-b8b19aac42e1/go.mod h1:MK+5UupSK/9jTSEyWKp88x/jHtBoiPatF1OBIjzxpJg=
 github.com/WillBeebe/nectere v1.8.1-0.20261214171838-d54f5b1184d5 h1:A8mdEcsp/FzNi+rRHZ7/wf/x0k6dKrH9LmUtM24dtcw=
 github.com/WillBeebe/nectere v1.8.1-0.20261214171838-d54f5b1184d5/go.mod h1:mF23qNpTIzl6p92FLKWNk6FLC01P2kV2YEBj6FpZ4RM=
-github.com/WillBeebe/nexum/v3 v3.4.1-0.20261215044037-26c1217aab15 h1:yZAASdlplT5plo3OIhgHd5UJQt7zCq0BBc8o6tEUxc4=
-github.com/WillBeebe/nexum/v3 v3.4.1-0.20261215044037-26c1217aab15/go.mod h1:WBF1+VwuOPjmHy+Og6cBJx82S794AGS9+gN+9pARu5E=
+github.com/WillBeebe/nexum/v3 v3.5.1-0.20261220213542-3e68fc52740c h1:b91fPiDZMP1GV5vaB5brHbdvqlh0IyCXy6Za8C7WYxc=
+github.com/WillBeebe/nexum/v3 v3.5.1-0.20261220213542-3e68fc52740c/go.mod h1:WBF1+VwuOPjmHy+Og6cBJx82S794AGS9+gN+9pARu5E=
 github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670 h1:mI2BpSu8p5AA68nhiQZbreimkTe3qX+DBo/g6CqA2dg=
 github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670/go.mod h1:BbiDMfQqFkze5Fw6WEQUXL2qXjb6q797Bfw8S0uuYWc=
-github.com/WillBeebe/portus v0.0.0-20261214044438-2d7834092dca h1:55893UQ8YMKsvxZSn98KJT2kYqboDMz04VgvPcVDuGc=
-github.com/WillBeebe/portus v0.0.0-20261214044438-2d7834092dca/go.mod h1:6AdS+SEsqwTpHI9SMHa6NCt6WCP4F/xybaQuSpDtMK0=
 github.com/WillBeebe/speculum v0.0.0-20261220150511-2bed5f67aa00 h1:66SIW9o6gUU9NL3WW8VxsM9Vqi86CkveQMF3FYumSlI=
 github.com/WillBeebe/speculum v0.0.0-20261220150511-2bed5f67aa00/go.mod h1:V2aJmBTNeZBXK6hK8SG0GX17lxFQ7coA0Ts0mC28pUc=
 github.com/WillBeebe/vestigium v0.0.0-20261214010247-e5575d0e89dd h1:UtYBFlQJ2SomEXFatp2d8dgLcOnaGxlmX3SZqIO4sNw=

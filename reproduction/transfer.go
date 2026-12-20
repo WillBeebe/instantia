@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/WillBeebe/casus"
-	"github.com/WillBeebe/portus"
+	"github.com/WillBeebe/nexum/v3/portus"
 	"github.com/WillBeebe/speculum"
 )
 
@@ -64,9 +64,20 @@ func deliver(src, dest string, changed []byte, digest speculum.FileDigest) (casu
 	if err != nil {
 		return o, err
 	}
-	_, err = transfer(0)
+	// Identical re-publication is idempotent and leaves the destination intact.
+	idem, err := transfer(0)
+	if err != nil || !idem.AlreadyPublished || idem.SHA256 != digest.SHA256 {
+		return o, errors.Join(errors.New("expected idempotent retry on matching destination"), err)
+	}
+	// Conflicting content at an existing destination must still be refused with os.ErrExist.
+	changedDigest, err := speculum.HashReader(bytes.NewReader(changed))
+	if err != nil {
+		return o, err
+	}
+	changedApproval := portus.Approval{SHA256: changedDigest.SHA256, Size: changedDigest.Size}
+	_, err = portus.Transfer(ctx, bytes.NewReader(changed), dest, changedApproval, portus.Options{})
 	if !errors.Is(err, os.ErrExist) {
-		return o, errors.Join(errors.New("expected duplicate publication to be refused"), err)
+		return o, errors.Join(errors.New("expected conflicting duplicate publication to be refused"), err)
 	}
 	o.DuplicateExit = exitCode(err)
 	after, err := os.Stat(dest)

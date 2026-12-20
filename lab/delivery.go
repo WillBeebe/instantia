@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/WillBeebe/instantia"
-	"github.com/WillBeebe/portus"
+	"github.com/WillBeebe/nexum/v3/portus"
 )
 
 // Pins come from the already verified handoff. The receiving side gets only
