@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
-# Three fresh keys on one host. No network and no saved keys.
+# Three fresh keys on one host. No network, no Python, and no saved keys.
 set -euo pipefail
 umask 077
 cli=${1:-./bin/instantia}
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
+
+if [ -x ./bin/instantia-research ]; then
+  research_cmd=(./bin/instantia-research)
+else
+  go build -mod=readonly -o "$d/instantia-research" ./cmd/instantia-research
+  research_cmd=("$d/instantia-research")
+fi
+
 field() {
-  python3 -c 'import json, sys; print(json.load(sys.stdin)["result"][sys.argv[1]])' "$1"
+  "${research_cmd[@]}" field "result.$1"
 }
+
 "$cli" keygen -key "$d/owner.key" >/dev/null
 worker=$("$cli" keygen -key "$d/challenger.key" | field public_key)
 reviewer=$("$cli" keygen -key "$d/reviewer.key" | field public_key)

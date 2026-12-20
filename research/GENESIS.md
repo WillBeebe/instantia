@@ -2,7 +2,7 @@
 
 This local exercise creates a new Git repository that records a synthetic batch size. Every change includes an explicit proposal, an optional objection and a decision. Git signs the commit with a fresh SSH key. A separate observer key signs the corresponding [Nexum history](../history/README.md). One operator controls both keys.
 
-Use Python 3.11 or later, Git with SSH commit signing, OpenSSH with `ssh-keygen -Y` support and the `instantia-history` binary on macOS or Linux. Run the commands from the release or source root. For a source checkout, first build the observer with `go build -o bin/instantia-history ./cmd/instantia-history`.
+Use Go 1.26+, Git with SSH commit signing, OpenSSH with `ssh-keygen -Y` support and the `instantia-history` and `instantia-research` binaries on macOS or Linux. Run the commands from the release or source root. For a source checkout, build both binaries with `go build -o bin/instantia-history ./cmd/instantia-history` and `go build -o bin/instantia-research ./cmd/instantia-research`.
 
 ## Create the first signed snapshot
 
@@ -12,9 +12,10 @@ umask 077
 base=$(mktemp -d)
 exercise="$base/session"
 observer="$PWD/bin/instantia-history"
-python3 research/genesis.py start --dir "$exercise" --observer "$observer" > "$base/start.json"
+research="$PWD/bin/instantia-research"
+"$research" genesis start --dir "$exercise" --observer "$observer" > "$base/start.json"
 cat "$base/start.json"
-first=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["root"])' < "$base/start.json")
+first=$("$research" field root < "$base/start.json")
 ```
 
 The exercise starts at eight. One signed Git commit corresponds to three signed observer records. Retain the root independently before continuing. The temporary files beside this session illustrate the handoff on a single machine.
@@ -22,14 +23,14 @@ The exercise starts at eight. One signed Git commit corresponds to three signed 
 ## Record and check a change
 
 ```sh
-python3 research/genesis.py record --dir "$exercise" --observer "$observer" \
+"$research" genesis record --dir "$exercise" --observer "$observer" \
   --root "$first" --value 12 \
   --proposal "Increase the batch size to twelve." \
   --objection "Larger batches could exceed the sample memory budget." \
   --decision "Try twelve in this local exercise." > "$base/next.json"
 cat "$base/next.json"
-next=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["root"])' < "$base/next.json")
-python3 research/genesis.py verify --dir "$exercise" --observer "$observer" --root "$next"
+next=$("$research" field root < "$base/next.json")
+"$research" genesis verify --dir "$exercise" --observer "$observer" --root "$next"
 ```
 
 Expect two signed commits, seven observer nodes and one objection. The next `record` takes the latest retained root and a different integer between 1 and 1,000. Omit `--objection` when there is none. Supply only synthetic text. Git retains these explanations and command arguments can appear in shell history.
@@ -47,5 +48,5 @@ The observer key and SSH key are unencrypted private files outside the example c
 Run the tests from a source checkout with Go dependencies cached.
 
 ```sh
-python3 -B -m unittest -v research/test_genesis.py
+go test -race -count=1 -v ./research -run TestGenesis
 ```

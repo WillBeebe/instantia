@@ -1,0 +1,86 @@
+fari 4
+# Decision, classification, and validation policies for Instantia research & Nectere checks.
+
+type Count = Range<0,1000000000>
+
+choice ReplyLabel
+    Assent
+    Challenge
+    Probe
+    Other
+end
+
+choice LengthBucket
+    Short
+    Medium
+    Long
+end
+
+choice AuditKind
+    Decision
+    Objection
+end
+
+export refrain classify_reply(too_long: Bool, skip_prefix: Bool, has_yes: Bool, has_mixed: Bool, has_push: Bool, has_probe: Bool) -> ReplyLabel ! {}
+    return match too_long | skip_prefix | has_yes | has_mixed | has_push | has_probe
+        true  | _     | _     | _     | _     | _     -> Other
+        false | true  | _     | _     | _     | _     -> Other
+        false | false | true  | true  | _     | _     -> Other
+        false | false | true  | false | true  | _     -> Other
+        false | false | true  | false | false | true  -> Other
+        false | false | true  | false | false | false -> Assent
+        false | false | false | _     | true  | _     -> Challenge
+        false | false | false | _     | false | true  -> Probe
+        false | false | false | _     | false | false -> Other
+    end
+end
+
+export refrain classify_length(chars: Count) -> LengthBucket ! {}
+    return match chars < 180 | chars > 1000
+        true  | _     -> Short
+        false | true  -> Long
+        false | false -> Medium
+    end
+end
+
+export refrain is_visible(flagged_hidden: Bool, explicit_invisible: Bool, blocked_channel: Bool, recipient_ok: Bool, phase_ok: Bool) -> Bool ! {}
+    return not flagged_hidden and not explicit_invisible and not blocked_channel and recipient_ok and phase_ok
+end
+
+export refrain classify_audit(prior_gain_positive: Bool) -> AuditKind ! {}
+    return match prior_gain_positive
+        true  -> Decision
+        false -> Objection
+    end
+end
+
+export refrain valid_genesis_value(v: Count) -> Bool ! {}
+    return v >= 1 and v <= 1000
+end
+
+export refrain expected_genesis_added(has_objection: Bool) -> Count ! {}
+    return match has_objection
+        true  -> 4
+        false -> 3
+    end
+end
+
+export refrain valid_split_bin(bin_len: Count, has_pos: Bool, has_neg: Bool) -> Bool ! {}
+    return bin_len >= 4 and has_pos and has_neg
+end
+
+export refrain valid_selection_slate(slate_len: Count) -> Bool ! {}
+    return slate_len >= 1 and slate_len <= 64
+end
+
+export refrain valid_selection_index(idx: Count, slate_len: Count) -> Bool ! {}
+    return idx < slate_len
+end
+
+export refrain nectere_aggregate_ok(status_ok: Bool, ratio_ok: Bool) -> Bool ! {}
+    return status_ok and ratio_ok
+end
+
+export refrain nectere_recheck_ok(status_ok: Bool, items_ok: Bool) -> Bool ! {}
+    return status_ok and items_ok
+end

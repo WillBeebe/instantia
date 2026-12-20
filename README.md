@@ -50,7 +50,7 @@ bin/instantia explore -revision before -seed '2024-03-01T12:30:00+01:00'
 
 The fixed suite finds four failures in eight cases, then zero in the corrected revision. The exploratory search tests date boundaries and attempts smaller inputs. Its maximum is 41 unique probes. The seed above produces 38 cases and 16 failures. A counterexample refutes the stated rule. A successful run covers only the cases tried.
 
-Run the [three-role rehearsal](scripts/rehearse.sh) with Python 3.11+ to create disposable keys, sign the generated suite, replay it in separate CLI invocations, block the first revision and retest all 16 failures against the correction.
+Run the [three-role rehearsal](scripts/rehearse.sh) (pure Go + Fari, zero Python) to create disposable keys, sign the generated suite, replay it in separate CLI invocations, block the first revision and retest all 16 failures against the correction.
 
 ```sh
 ./scripts/rehearse.sh
@@ -87,7 +87,7 @@ The optional `-build` flag uses Forma to compile the approved source twice with 
 
 - **What was observed?** [Sign a historical import](history/README.md) and verify its root with Nectere. Preserve Git parents and explicit proposal, objection and decision links. A new observer signature cannot establish an earlier author’s intent.
 - **What changed?** [Start from an empty repository](research/GENESIS.md). Make two SSH-signed commits and replay the objections, decisions and changes from genesis. The example creates its own keys and stays local.
-- **When would a second look help?** [Run an offline pilot](research/PILOT.md) over selected exports with encrypted decision tokens, an interactive local matrix and a tiny MLX reply model. Its predictions have no authority over tasks. The [one-replay study](research/SELECTION.md) separately scores test selection against actual formatter failures.
+- **When would a second look help?** [Run an offline pilot](research/PILOT.md) over selected exports with encrypted decision tokens, an interactive local matrix and a tiny pure-Go reply model backed by Fari 4 policies. Its predictions have no authority over tasks. The [one-replay study](research/SELECTION.md) separately scores test selection against actual formatter failures.
 
 ## Use a verdict
 
@@ -114,4 +114,4 @@ go test -race -count=1 ./...
 
 ## Website
 
-The static site for Instantia lives in [site/](site/) and has no dependencies. Check it with `python3 site/build.py --check`, or run `python3 site/build.py` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.
+The static site for Instantia lives in [site/](site/) and has no dependencies. Check it with `go run ./cmd/instantia-site --check`, or run `go run ./cmd/instantia-site` and serve `site/dist`. For a standalone Vercel build, set the root directory to `site`. The Catena route opens the collection entry instead.

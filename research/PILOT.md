@@ -6,19 +6,18 @@ If you want to try the graph without importing personal data, start with [two si
 
 ## Private workspace
 
-Use a private, local, unsynced directory outside Git. Choose exports you have permission to process. Keep the keys separate from the run when archiving it. Run the following from the repository or extracted release. The example uses a fresh directory and Python 3.13 on Apple silicon or x86-64 Linux. Installing dependencies may contact package registries. Once installed, the pilot, training, verification and viewer run offline. The [observer](../history/README.md) is included in binary releases.
+Use a private, local, unsynced directory outside Git. Choose exports you have permission to process. Keep the keys separate from the run when archiving it. Run the following from the repository or extracted release using Go 1.26+ (zero Python or external packages required). Everything runs offline. The [observer](../history/README.md) and `instantia-research` binaries are included in binary releases.
 
 ```sh
 set -eu
 umask 077
 base=$(mktemp -d)
 echo "$base"
-python3.13 -m venv "$base/venv"
-py="$base/venv/bin/python"
-"$py" -m pip install -r research/requirements.txt
 observer="$PWD/bin/instantia-history"
+research="$PWD/bin/instantia-research"
 if [ -f go.mod ]; then
   go build -mod=readonly -o bin/instantia-history ./cmd/instantia-history
+  go build -mod=readonly -o bin/instantia-research ./cmd/instantia-research
 fi
 run="$base/ledger"
 key="$base/stream.key"
@@ -27,7 +26,7 @@ key="$base/stream.key"
 Choose what to import. Replace each example path with a local export or checkout. Omit unused arguments. The pilot reads no implicit home directories. Keep encrypted archives, HTML and key files out of Git, build contexts and shared folders.
 
 ```sh
-"$py" -B -m research.pilot --out "$run" --key "$key" \
+"$research" pilot --out "$run" --key "$key" \
   --source chatgpt=/path/to/conversations.json \
   --source codex=/path/to/rollouts \
   --source cursor_markdown=/path/to/resident/exports \
@@ -43,9 +42,9 @@ See [source formats](README.md). Repeat an option for a second export, including
 "$observer" keygen -key "$base/observer.key"
 "$observer" append -key "$base/observer.key" -state "$run/state" \
   -in "$run/observer.ndjson" -out "$run/export" > "$run/receipt.json"
-root=$("$py" -c 'import json,sys; print(json.load(sys.stdin)["root"])' < "$run/receipt.json")
+root=$("$research" field root < "$run/receipt.json")
 "$observer" verify -state "$run/state" -root "$root" -in "$run/observer.ndjson"
-"$py" -B -m research.matrix --run "$run" --key "$key"
+"$research" matrix --run "$run" --key "$key"
 ```
 
 Retain the root and observer identity independently. Open `matrix.html` locally. The viewer checks the episode commitments against the local rows. For a second verifier, compare the root returned by `nectere-decisions -pins "$run/export/pins.json" < "$run/export/nodes.json"` against your retained copy. Changing a local receipt together with its report cannot replace an independent pin.
@@ -60,26 +59,26 @@ Retain the root and observer identity independently. Open `matrix.html` locally.
 Use enough distinct groups for both classes in all three partitions. If there are too few, keep the graph and skip training. Training refuses to overwrite an existing model.
 
 ```sh
-"$py" -B -m research.train --run "$run" --key "$key"
-"$py" -B -m research.train --run "$run" --key "$key" \
+"$research" train --run "$run" --key "$key"
+"$research" train --run "$run" --key "$key" \
   --predict '[["short","ask","risk"]]'
-"$py" -B -m research.matrix --run "$run" --key "$key"
-"$py" -B -m research.audit --run "$run" --key "$key" --observer "$observer" \
+"$research" matrix --run "$run" --key "$key"
+"$research" audit --run "$run" --key "$key" --observer "$observer" \
   --root "$root" --out "$base/decision"
 ```
 
 The classifier reads a fixed vocabulary of structural tokens such as `ask`, `risk`, `evidence` and `revision`. At most five turns contribute. The current assistant block, earlier user replies and earlier assistant blocks have separate feature groups. Past reply categories are visible. The reply being predicted, later code, author, source, time, IDs and commit mentions are excluded from features. Exact duplicate pairs collapse, and linked conversations or repeated proposals stay together across the approximately 60/20/20 stratified split. This does not eliminate semantic near-duplicates.
 
-The target is conditional on a reply matching an English heuristic. Unlabeled replies never become automatic approvals. The small MLX network has four hidden units. Both that network and a linear model choose training duration on validation Brier loss. The third predictor always reports the training prevalence. Lower Brier scores mean smaller probability errors. The report includes ranking metrics and a paired, group-resampled 95% interval against the baseline selected on validation. Small group counts make the interval unstable. Predictions do not diagnose correctness or authorize work.
+The target is conditional on a reply matching an English heuristic (compiled in Fari 4). Unlabeled replies never become automatic approvals. The small pure-Go neural network has four hidden units. Both that network and a linear model choose training duration on validation Brier loss. The third predictor always reports the training prevalence. Lower Brier scores mean smaller probability errors. The report includes ranking metrics and a paired, group-resampled 95% interval against the baseline selected on validation. Small group counts make the interval unstable. Predictions do not diagnose correctness or authorize work.
 
-The audit checks the pinned history, recomputes held-out scores with NumPy and emits a proposal, evaluation and research-only decision. A failure to improve on the constant baseline becomes an explicit objection. This checks predictions and metrics, without attesting that training data was complete or honestly selected. To sign the result while preserving the original snapshot, advance one copy of the state and retain the new root for every subsequent write.
+The audit checks the pinned history, recomputes held-out scores in pure Go and emits a proposal, evaluation and research-only decision (classified via Fari 4). A failure to improve on the constant baseline becomes an explicit objection. This checks predictions and metrics, without attesting that training data was complete or honestly selected. To sign the result while preserving the original snapshot, advance one copy of the state and retain the new root for every subsequent write.
 
 ```sh
 v="$base/decision"
 cp -R "$run/state" "$v/state"
 "$observer" append -key "$base/observer.key" -state "$v/state" \
   -root "$root" -in "$v/append.ndjson" -out "$v/export" > "$v/receipt.json"
-next=$("$py" -c 'import json,sys; print(json.load(sys.stdin)["root"])' < "$v/receipt.json")
+next=$("$research" field root < "$v/receipt.json")
 "$observer" verify -state "$v/state" -root "$next" -in "$v/all.ndjson"
 ```
 

@@ -2,7 +2,7 @@
 
 Start with the [private replay guide](PILOT.md). For a fresh synthetic repository, run [signed genesis](GENESIS.md). The [one-replay study](SELECTION.md) needs no private history.
 
-`research.sources.iter_turns(source, root)` reads only a caller-selected file or directory. It yields immutable `Turn` records in memory. Each record has `source`, `role`, `timestamp` (the export value as a string, or `None`), `text`, `conversation` and `turn`. Use Python 3.10 or newer. Compressed Codex archives require Python 3.14 or newer or the optional `zstandard` package.
+`research.IterTurns(source, root)` reads only a caller-selected file or directory and returns `Turn` records in memory. Each record has `Source`, `Role`, `Timestamp` (the export value as a string pointer, or `nil`), `Text`, `Conversation` and `Turn`. Uses Go 1.26+ and compiled Fari 4 visibility rules (`research/internal/policy/policy.fari`). Compressed Codex `.jsonl.zst` archives use `zstd` in `PATH`.
 
 | Source | Approved input |
 | --- | --- |
@@ -15,4 +15,4 @@ Start with the [private replay guide](PILOT.md). For a fresh synthetic repositor
 
 Each text block retains its original contents after removing export framing. One message may yield multiple blocks. Treat all text and locators as private, untrusted data. HMAC the source, conversation and turn locally before retaining identifiers. The caller handles consent, deduplication and review of any derived output. These adapters make no network requests, open no conversation databases and persist no data. Avoid cloud-backed folders unless offline access is assured.
 
-Run synthetic tests from the repository root with `python3 -B -m unittest research.test_sources`.
+Run synthetic tests from the repository root with `go test -race -count=1 ./research -run TestSources`.

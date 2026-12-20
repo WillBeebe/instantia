@@ -1,0 +1,24 @@
+fari 4
+# Site validation rules for Instantia (Catena route redirects + agent brief sync).
+
+type Count = Range<0,1000000>
+
+choice BriefStatus
+    Match
+    NeedsSync
+    OutOfSync
+    InvalidTextareaCount
+end
+
+export refrain check_brief(textarea_count: Count, matches: Bool, sync: Bool) -> BriefStatus ! {}
+    return match textarea_count == 1 | matches | sync
+        false | _     | _     -> InvalidTextareaCount
+        true  | true  | _     -> Match
+        true  | false | true  -> NeedsSync
+        true  | false | false -> OutOfSync
+    end
+end
+
+export refrain catena_page_ready(brief_ok: Bool, broken_links: Count, canonical_count: Count, og_ok: Bool, route_ok: Bool, sitemap_ok: Bool, robots_ok: Bool) -> Bool ! {}
+    return brief_ok and broken_links == 0 and canonical_count == 1 and og_ok and route_ok and sitemap_ok and robots_ok
+end

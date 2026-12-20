@@ -1,168 +1,492 @@
-"""Build a private, offline decision matrix from a local pilot snapshot."""
-import argparse
-import base64
-from datetime import date
-from hashlib import sha256
-import html
-import json
-import math
-import os
-from pathlib import Path
-import re
-import tempfile
+package research
 
-from .pilot import VOCAB
-from .sealed import keyfile, pack, unseal
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
 
-REPOS = {name.lower(): name for name in ("Nectere", "Nexum", "Comlink", "Instantia")}
-SOURCES = {
-    "codex": "Codex", "cursor": "Cursor", "cursor_markdown": "Cursor Markdown",
-    "antigravity": "Antigravity", "chatgpt": "ChatGPT",
+var (
+	matrixRepos = map[string]string{
+		"nectere":   "Nectere",
+		"nexum":     "Nexum",
+		"comlink":   "Comlink",
+		"instantia": "Instantia",
+	}
+	matrixSources = map[string]string{
+		"codex":           "Codex",
+		"cursor":          "Cursor",
+		"cursor_markdown": "Cursor Markdown",
+		"antigravity":     "Antigravity",
+		"chatgpt":         "ChatGPT",
+	}
+	matrixDayRe  = regexp.MustCompile(`^\d{4}-\d\d-\d\dT`)
+	matrixOIDRe  = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`)
+	matrixTokens = func() map[string]bool {
+		m := make(map[string]bool, len(Vocab)+1)
+		for _, w := range Vocab {
+			m[w] = true
+		}
+		m["probe"] = true
+		return m
+	}()
+)
+
+var errMatrixInvalid = errors.New("unexpected or inconsistent pilot data")
+
+func matrixDay(ts *string) (*string, error) {
+	if ts == nil {
+		return nil, nil
+	}
+	if !matrixDayRe.MatchString(*ts) {
+		return nil, errMatrixInvalid
+	}
+	d := (*ts)[:10]
+	if _, err := time.Parse("2006-01-02", d); err != nil {
+		return nil, errMatrixInvalid
+	}
+	return &d, nil
 }
-TOKENS = frozenset(VOCAB) | {"probe"}
 
+func jsonInt64(v any) (int64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	s := n.String()
+	if strings.ContainsAny(s, ".eE") {
+		return 0, false
+	}
+	val, err := n.Int64()
+	if err != nil {
+		return 0, false
+	}
+	return val, true
+}
 
-def require(ok):
-    if not ok:
-        raise ValueError("Unexpected or inconsistent pilot data")
+func jsonFloat64(v any) (float64, bool) {
+	n, ok := v.(json.Number)
+	if !ok {
+		return 0, false
+	}
+	f, err := n.Float64()
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
+}
 
+// ProjectMetrics filters an arbitrary metrics.json document down to strictly
+// validated aggregate numbers under an allowlisted set of keys.
+func ProjectMetrics(data map[string]any) map[string]any {
+	out := make(map[string]any)
+	for _, field := range []string{"train", "validation", "test", "test_groups", "test_challenges", "test_probes"} {
+		if val, ok := jsonInt64(data[field]); ok && val >= 0 && val < (1<<53) {
+			out[field] = val
+		}
+	}
+	if models, ok := data["models"].(map[string]any); ok {
+		modelOut := make(map[string]any)
+		for _, name := range []string{"prior", "linear", "neural", "mlx"} {
+			m, ok := models[name].(map[string]any)
+			if !ok {
+				continue
+			}
+			scores := make(map[string]float64)
+			for _, field := range []string{"brier", "auroc", "average_precision"} {
+				if f, ok := jsonFloat64(m[field]); ok && f >= 0 && f <= 1 {
+					scores[field] = f
+				}
+			}
+			if len(scores) > 0 {
+				modelOut[name] = scores
+			}
+		}
+		if len(modelOut) > 0 {
+			out["models"] = modelOut
+		}
+	}
+	delta, hasDelta := data["brier_improvement"].(map[string]any)
+	baseline, _ := data["baseline_selected_on_validation"].(string)
+	if hasDelta && (baseline == "prior" || baseline == "linear") {
+		bounds, okBounds := delta["interval95"].([]any)
+		gain, okGain := jsonFloat64(delta["gain"])
+		if okBounds && okGain && len(bounds) == 2 && gain >= -1 && gain <= 1 {
+			b0, ok0 := jsonFloat64(bounds[0])
+			b1, ok1 := jsonFloat64(bounds[1])
+			if ok0 && ok1 && b0 >= -1 && b0 <= 1 && b1 >= -1 && b1 <= 1 && b0 <= b1 {
+				out["comparison"] = map[string]any{
+					"baseline": baseline,
+					"gain":     gain,
+					"bounds":   []float64{b0, b1},
+				}
+			}
+		}
+	}
+	return out
+}
 
-def day(timestamp):
-    if timestamp is None:
-        return None
-    require(isinstance(timestamp, str) and re.match(r"^\d{4}-\d\d-\d\dT", timestamp))
-    return date.fromisoformat(timestamp[:10]).isoformat()
+// MatrixCommit is a sanitized commit record embedded in matrix.html.
+type MatrixCommit struct {
+	ID      string   `json:"id"`
+	Repo    string   `json:"repo"`
+	Day     *string  `json:"day"`
+	Parents []string `json:"parents"`
+}
 
+// MatrixEpisode is a sanitized episode record embedded in matrix.html.
+type MatrixEpisode struct {
+	N      int        `json:"n"`
+	ID     string     `json:"id"`
+	Source string     `json:"source"`
+	Label  string     `json:"label"`
+	Start  *string    `json:"start"`
+	Day    *string    `json:"day"`
+	Prefix [][]string `json:"prefix"`
+	Links  []string   `json:"links"`
+}
 
-def metrics(data):
-    """Accept aggregate numbers under a fixed set of labels only."""
-    out = {}
-    for field in ("train", "validation", "test", "test_groups", "test_challenges", "test_probes"):
-        value = data.get(field)
-        if type(value) is int and 0 <= value < 2**53:
-            out[field] = value
-    models = data.get("models")
-    if isinstance(models, dict):
-        for name in ("prior", "linear", "mlx"):
-            model = models.get(name)
-            if not isinstance(model, dict):
-                continue
-            scores = {}
-            for field in ("brier", "auroc", "average_precision"):
-                value = model.get(field)
-                if type(value) in (int, float) and 0 <= value <= 1 and math.isfinite(value):
-                    scores[field] = value
-            if scores:
-                out.setdefault("models", {})[name] = scores
-    delta = data.get("brier_improvement")
-    baseline = data.get("baseline_selected_on_validation")
-    if isinstance(delta, dict) and baseline in ("prior", "linear"):
-        bounds = delta.get("interval95")
-        if (isinstance(bounds, list) and len(bounds) == 2 and
-                all(type(n) in (int, float) and -1 <= n <= 1 for n in [*bounds, delta.get("gain")])
-                and bounds[0] <= bounds[1]):
-            out["comparison"] = dict(baseline=baseline, gain=delta["gain"], bounds=bounds)
-    return out
+// MatrixSnapshot is the full sanitized snapshot serialized into <template id="snapshot">.
+type MatrixSnapshot struct {
+	Root     string          `json:"root"`
+	Commits  []MatrixCommit  `json:"commits"`
+	Episodes []MatrixEpisode `json:"episodes"`
+	Metrics  map[string]any  `json:"metrics"`
+}
 
+func checkRegularFile(runDir, name string) (string, error) {
+	p := filepath.Join(runDir, name)
+	fi, err := os.Lstat(p)
+	if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.Mode().IsRegular() {
+		return "", errMatrixInvalid
+	}
+	return p, nil
+}
 
-def project(run: Path, key: bytes):
-    """Cross-check episode commitments. This does not authenticate a history root."""
-    def file(name):
-        p = run / name
-        require(not p.is_symlink() and p.is_file())
-        return p
+// ProjectMatrix cross-checks receipt.json, observer.ndjson, episodes.enc, and optional metrics.json.
+func ProjectMatrix(runDir string, key []byte) (MatrixSnapshot, error) {
+	receiptPath, err := checkRegularFile(runDir, "receipt.json")
+	if err != nil {
+		return MatrixSnapshot{}, err
+	}
+	rawReceipt, err := os.ReadFile(receiptPath)
+	if err != nil {
+		return MatrixSnapshot{}, err
+	}
+	var receipt map[string]any
+	dec := json.NewDecoder(bytes.NewReader(rawReceipt))
+	dec.UseNumber()
+	if err := dec.Decode(&receipt); err != nil {
+		return MatrixSnapshot{}, errMatrixInvalid
+	}
+	root, ok := receipt["root"].(string)
+	if !ok || !sha256HexRe.MatchString(root) {
+		return MatrixSnapshot{}, errMatrixInvalid
+	}
 
-    receipt = json.loads(file("receipt.json").read_bytes())
-    root = receipt["root"]
-    require(re.fullmatch("[0-9a-f]{64}", root))
-    commits, known, decisions = [], set(), {}
-    nodes = 0
-    with file("observer.ndjson").open("rb") as f:
-        for line in f:
-            record = json.loads(line)
-            nodes += 1
-            oid, kind = record["id"], record["kind"]
-            parents = record.get("parents", [])
-            require(isinstance(parents, list) and all(p in known for p in parents))
-            require(oid not in known)
-            known.add(oid)
-            if kind == "commit":
-                require(re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", oid))
-                repo = REPOS.get(record["scope"].lower())
-                require(repo and all(p not in decisions for p in parents))
-                commits.append(dict(id=oid, repo=repo, day=day(record["observed_at"]), parents=parents))
-            else:
-                require(kind in ("proposal", "decision", "objection"))
-                decisions[oid] = (kind, parents, record["evidence_sha256"])
-    require(receipt.get("nodes", nodes) == nodes)
-    episodes = []
-    for i, e in enumerate(unseal(file("episodes.enc"), key, "episodes"), 1):
-        eid, label, prefix, links = e["id"], e["label"], e["prefix"], e["links"]
-        require(re.fullmatch("[0-9a-f]{64}", eid) and label in ("assent", "challenge", "probe"))
-        require(e["source"] in SOURCES and isinstance(prefix, list) and 1 <= len(prefix) <= 5)
-        require(all(isinstance(step, list) and 1 <= len(step) <= len(TOKENS)
-                    and all(word in TOKENS for word in step) for step in prefix))
-        require(isinstance(links, list) and len(links) <= 64 and
-                all(link in known and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", link) for link in links))
-        pid = eid + "-p"
-        require(decisions.pop(pid, None) == ("proposal", [], e["proposal"]))
-        kind = "decision" if label == "assent" else "objection"
-        require(decisions.pop(eid, None) == (kind, [pid, *links], sha256(pack(e)).hexdigest()))
-        episodes.append(dict(n=i, id=eid[:12], source=SOURCES[e["source"]], label=label,
-                             start=day(e["start"]), day=day(e["end"]), prefix=prefix, links=links))
-    require(not decisions)
-    commit_ids = {c["id"] for c in commits}
-    require(all(set(e["links"]) <= commit_ids for e in episodes))
-    aggregate = {}
-    if (run / "metrics.json").exists():
-        aggregate = metrics(json.loads(file("metrics.json").read_bytes()))
-    return dict(root=root, commits=commits, episodes=episodes, metrics=aggregate)
+	obsPath, err := checkRegularFile(runDir, "observer.ndjson")
+	if err != nil {
+		return MatrixSnapshot{}, err
+	}
+	obsRaw, err := os.ReadFile(obsPath)
+	if err != nil {
+		return MatrixSnapshot{}, err
+	}
 
+	type decEntry struct {
+		kind     string
+		parents  []string
+		evidence string
+	}
+	commits := make([]MatrixCommit, 0)
+	known := make(map[string]bool)
+	decisions := make(map[string]decEntry)
+	nodes := 0
 
-def csp_hash(block):
-    return base64.b64encode(sha256(block.encode()).digest()).decode()
+	for _, line := range bytes.Split(obsRaw, []byte("\n")) {
+		if len(bytes.TrimSpace(line)) == 0 {
+			continue
+		}
+		var rec ObserverRow
+		if err := json.Unmarshal(line, &rec); err != nil {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		nodes++
+		if rec.ID == "" || rec.Kind == "" || known[rec.ID] {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		for _, p := range rec.Parents {
+			if !known[p] {
+				return MatrixSnapshot{}, errMatrixInvalid
+			}
+		}
+		known[rec.ID] = true
+		if rec.Kind == "commit" {
+			if !matrixOIDRe.MatchString(rec.ID) {
+				return MatrixSnapshot{}, errMatrixInvalid
+			}
+			repo, ok := matrixRepos[strings.ToLower(rec.Scope)]
+			if !ok {
+				return MatrixSnapshot{}, errMatrixInvalid
+			}
+			for _, p := range rec.Parents {
+				if _, isDec := decisions[p]; isDec {
+					return MatrixSnapshot{}, errMatrixInvalid
+				}
+			}
+			obsTS := rec.ObservedAt
+			d, err := matrixDay(&obsTS)
+			if err != nil {
+				return MatrixSnapshot{}, err
+			}
+			parents := rec.Parents
+			if parents == nil {
+				parents = []string{}
+			}
+			commits = append(commits, MatrixCommit{
+				ID:      rec.ID,
+				Repo:    repo,
+				Day:     d,
+				Parents: parents,
+			})
+		} else {
+			if rec.Kind != "proposal" && rec.Kind != "decision" && rec.Kind != "objection" {
+				return MatrixSnapshot{}, errMatrixInvalid
+			}
+			parents := rec.Parents
+			if parents == nil {
+				parents = []string{}
+			}
+			decisions[rec.ID] = decEntry{kind: rec.Kind, parents: parents, evidence: rec.EvidenceSHA256}
+		}
+	}
 
+	if rawNodes, exists := receipt["nodes"]; exists {
+		rn, ok := jsonInt64(rawNodes)
+		if !ok || int(rn) != nodes {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+	}
 
-def render(data):
-    # Hash only the static program. JSON stays in an inert template, never an
-    # executable string. All dynamic DOM updates use text nodes.
-    policy = ("default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; "
-              f"style-src 'sha256-{csp_hash(STYLE)}'; script-src 'sha256-{csp_hash(SCRIPT)}'")
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
-            f'<meta http-equiv="Content-Security-Policy" content="{policy}">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1">'
-            '<title>Decision matrix · Instantia</title><style>' + STYLE + '</style></head><body>'
-            + BODY + '<template id="snapshot">' + html.escape(pack(data).decode(), quote=False)
-            + '</template><script>' + SCRIPT + '</script></body></html>')
+	epPath, err := checkRegularFile(runDir, "episodes.enc")
+	if err != nil {
+		return MatrixSnapshot{}, err
+	}
+	rawEps, err := Unseal[map[string]any](epPath, key, "episodes")
+	if err != nil {
+		return MatrixSnapshot{}, err
+	}
 
+	commitIDs := make(map[string]bool, len(commits))
+	for _, c := range commits {
+		commitIDs[c.ID] = true
+	}
 
-def build(run: Path, key_path: Path):
-    require(run.is_dir() and not run.is_symlink())
-    destination = run / "matrix.html"
-    require(not destination.is_symlink() and destination.resolve() != key_path.resolve())
-    content = render(project(run, keyfile(key_path))).encode()
-    fd, name = tempfile.mkstemp(dir=run, prefix=".matrix-")
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(content)
-        os.replace(name, destination)
-    finally:
-        Path(name).unlink(missing_ok=True)
+	episodes := make([]MatrixEpisode, 0, len(rawEps))
+	for i, rawMap := range rawEps {
+		packed, err := Pack(rawMap)
+		if err != nil {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		sum := sha256.Sum256(packed)
+		epDigest := hex.EncodeToString(sum[:])
 
+		var e Episode
+		if err := json.Unmarshal(packed, &e); err != nil {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		if !sha256HexRe.MatchString(e.ID) || (e.Label != "assent" && e.Label != "challenge" && e.Label != "probe") {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		srcLabel, ok := matrixSources[e.Source]
+		if !ok || len(e.Prefix) < 1 || len(e.Prefix) > 5 {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		for _, step := range e.Prefix {
+			if len(step) < 1 || len(step) > len(matrixTokens) {
+				return MatrixSnapshot{}, errMatrixInvalid
+			}
+			for _, w := range step {
+				if !matrixTokens[w] {
+					return MatrixSnapshot{}, errMatrixInvalid
+				}
+			}
+		}
+		if len(e.Links) > 64 {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		for _, link := range e.Links {
+			if !known[link] || !matrixOIDRe.MatchString(link) || !commitIDs[link] {
+				return MatrixSnapshot{}, errMatrixInvalid
+			}
+		}
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--run", type=Path, required=True)
-    cli.add_argument("--key", type=Path, required=True)
-    args = cli.parse_args()
-    try:
-        build(args.run, args.key)
-    except Exception:
-        cli.exit(1, "Matrix generation failed. Check the private key and matching pilot files.\n")
-    print("Created matrix.html with private, unencrypted metadata.")
+		pid := e.ID + "-p"
+		propDec, ok := decisions[pid]
+		if !ok || propDec.kind != "proposal" || len(propDec.parents) != 0 || propDec.evidence != e.Proposal {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		delete(decisions, pid)
 
+		wantKind := "objection"
+		if e.Label == "assent" {
+			wantKind = "decision"
+		}
+		wantParents := append([]string{pid}, e.Links...)
+		outDec, ok := decisions[e.ID]
+		if !ok || outDec.kind != wantKind || !equalStrings(outDec.parents, wantParents) || outDec.evidence != epDigest {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		delete(decisions, e.ID)
 
-BODY = """
+		startDay, err := matrixDay(e.Start)
+		if err != nil {
+			return MatrixSnapshot{}, err
+		}
+		endDay, err := matrixDay(e.End)
+		if err != nil {
+			return MatrixSnapshot{}, err
+		}
+		links := e.Links
+		if links == nil {
+			links = []string{}
+		}
+		episodes = append(episodes, MatrixEpisode{
+			N:      i + 1,
+			ID:     e.ID[:12],
+			Source: srcLabel,
+			Label:  e.Label,
+			Start:  startDay,
+			Day:    endDay,
+			Prefix: e.Prefix,
+			Links:  links,
+		})
+	}
+	if len(decisions) != 0 {
+		return MatrixSnapshot{}, errMatrixInvalid
+	}
+
+	aggregate := make(map[string]any)
+	metricsPath := filepath.Join(runDir, "metrics.json")
+	if _, err := os.Lstat(metricsPath); err == nil {
+		mp, err := checkRegularFile(runDir, "metrics.json")
+		if err != nil {
+			return MatrixSnapshot{}, err
+		}
+		rawMetrics, err := os.ReadFile(mp)
+		if err != nil {
+			return MatrixSnapshot{}, err
+		}
+		var mDoc map[string]any
+		mDec := json.NewDecoder(bytes.NewReader(rawMetrics))
+		mDec.UseNumber()
+		if err := mDec.Decode(&mDoc); err != nil {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		aggregate = ProjectMetrics(mDoc)
+	}
+
+	return MatrixSnapshot{
+		Root:     root,
+		Commits:  commits,
+		Episodes: episodes,
+		Metrics:  aggregate,
+	}, nil
+}
+
+func cspHash(block string) string {
+	sum := sha256.Sum256([]byte(block))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
+
+func escapeTemplateHTML(s string) string {
+	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(s)
+}
+
+// RenderMatrix builds the self-contained CSP-hashed HTML viewer for data.
+func RenderMatrix(data MatrixSnapshot) (string, error) {
+	packed, err := Pack(data)
+	if err != nil {
+		return "", err
+	}
+	policy := fmt.Sprintf(
+		"default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; style-src 'sha256-%s'; script-src 'sha256-%s'",
+		cspHash(MatrixStyle),
+		cspHash(MatrixScript),
+	)
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
+		`<meta http-equiv="Content-Security-Policy" content="` + policy + `">` +
+		`<meta name="viewport" content="width=device-width, initial-scale=1">` +
+		`<title>Decision matrix · Instantia</title><style>` + MatrixStyle + `</style></head><body>` +
+		MatrixBody + `<template id="snapshot">` + escapeTemplateHTML(string(packed)) +
+		`</template><script>` + MatrixScript + `</script></body></html>`, nil
+}
+
+// BuildMatrix verifies the pilot snapshot and atomically writes mode-0600 matrix.html.
+func BuildMatrix(runDir, keyPath string) error {
+	fi, err := os.Lstat(runDir)
+	if err != nil || fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+		return errMatrixInvalid
+	}
+	dest := filepath.Join(runDir, "matrix.html")
+	if dfi, err := os.Lstat(dest); err == nil && dfi.Mode()&os.ModeSymlink != 0 {
+		return errMatrixInvalid
+	}
+	destAbs, err := filepath.Abs(dest)
+	if err != nil {
+		return err
+	}
+	keyAbs, err := filepath.Abs(keyPath)
+	if err != nil {
+		return err
+	}
+	if destAbs == keyAbs {
+		return errMatrixInvalid
+	}
+	key, err := Keyfile(keyPath, false)
+	if err != nil {
+		return err
+	}
+	snap, err := ProjectMatrix(runDir, key)
+	if err != nil {
+		return err
+	}
+	page, err := RenderMatrix(snap)
+	if err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(runDir, ".matrix-")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.WriteString(page); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmpName, dest)
+}
+
+// MatrixBody, MatrixStyle, and MatrixScript are the static, CSP-hashed viewer assets.
+const MatrixBody = `
 <header><div class="wrap top">
   <div class="brand"><span class="mark" aria-hidden="true">◧</span> INSTANTIA</div>
   <span class="private">Offline · Private metadata</span>
@@ -195,7 +519,8 @@ BODY = """
   <section id="commitFilters" class="filters" aria-label="Commit filters" hidden>
     <label>Repository<select id="repo"><option value="">All repositories</option></select></label>
     <label class="grow">Commit ID<input id="oid" type="search" placeholder="First hexadecimal digits" autocomplete="off"></label>
-    <label>Mentions<select id="cited"><option value="">Any</option><option value="yes">Mentioned</option><option value="no">Unmentioned</option></select></label>
+    <label>Mentions<select id="cited"><option value="">Any</option>
+      <option value="yes">Mentioned</option><option value="no">Unmentioned</option></select></label>
     <button id="clear">Reset filters</button>
   </section>
   <section id="workspace">
@@ -214,9 +539,9 @@ BODY = """
     This file contains unencrypted metadata. Keep it private.</footer>
   <noscript>Enable local JavaScript to explore this snapshot.</noscript>
 </main>
-"""
+`
 
-STYLE = """
+const MatrixStyle = `
 :root{--ink:#172f33;--soft:#566a6e;--accent:#006353;--mint:#dcf4e9;--rust:#97411e;--sand:#ffeadb;--line:#d9e0df;--paper:#f6f7f4}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -288,9 +613,9 @@ li:before{content:'';width:9px;height:9px;background:#258077;border:3px solid wh
 footer{padding:24px 0 38px}
 @media(max-width:950px){#workspace{grid-template-columns:100%}aside{position:static;max-height:none}.overview{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.stat{padding:12px}.top{flex-wrap:wrap}.filters .grow{min-width:150px}nav{gap:11px}.bar{padding:12px}h1{letter-spacing:-1px}}
-"""
+`
 
-SCRIPT = r"""
+const MatrixScript = `
 'use strict';
 const $ = id => document.getElementById(id);
 const data = JSON.parse($('snapshot').content.textContent);
@@ -505,15 +830,15 @@ function showMetrics() {
   if (metrics.comparison) {
     const {baseline,gain,bounds}=metrics.comparison;
     const [lo,hi]=bounds.map(n=>n.toFixed(4));
-    box.append(el('h3','MLX versus the validation-selected '+baseline+' baseline'),
-      el('p','Brier improvement '+gain.toFixed(4)+' · 95% group bootstrap interval '+lo+' to '+hi+'. Positive values favor MLX.'));
+    box.append(el('h3','Neural versus the validation-selected '+baseline+' baseline'),
+      el('p','Brier improvement '+gain.toFixed(4)+' · 95% group bootstrap interval '+lo+' to '+hi+'. Positive values favor Neural.'));
     if(bounds[0]<=0 && bounds[1]>=0) box.append(el('p','The interval includes zero. The direction of the difference remains uncertain.'));
   }
   if(metrics.models) {
     const scroll=el('div',null,'scroll'), table=el('table');
     const head=el('thead'),body=el('tbody');
     row(head,['Model','Brier ↓','AUROC ↑','Average precision ↑'],'th');
-    for(const [model,label] of [['prior','Prior'],['linear','Linear'],['mlx','MLX']]) {
+    for(const [model,label] of [['prior','Prior'],['linear','Linear'],['neural','Neural'],['mlx','MLX']]) {
       const scores=metrics.models[model];
       if(scores) row(body,[label,...['brier','auroc','average_precision'].map(k=>scores[k]?.toFixed(4)??'—')]);
     }
@@ -523,7 +848,4 @@ function showMetrics() {
 }
 showMetrics();
 render();
-"""
-
-if __name__ == "__main__":
-    main()
+`
