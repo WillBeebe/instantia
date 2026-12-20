@@ -14,8 +14,8 @@ Use the calendar example as a permanent control. Identical binaries can produce 
 | --- | --- | --- |
 | State the rule | [Claim, observations and result](../instantia.go) | The owner signs a fresh claim. Two other keys sign ordered runs. Local recomputation is mandatory for a conclusive verdict. One person can control all keys. |
 | Find the failure | [Calendar adapter](../calendar/explore.go) | Search at most 41 unique cases. Preserve passing reductions. Keep the shortest failing input tested and every other failure for regression. |
-| Find a reviewer | [Forum and Probatio](../admission/eligibility.go) | The synthetic listing and one-question credential are scoped to this claim. No claim of general competence follows. |
-| Agree on a budget | [Pactum, Posta and Fabrica](../admission/README.md) | Two approvals, a single-use encrypted invitation and a simulated one-minute reservation. Authorization remains false. This rehearsal is separate from the actual local run. |
+| Find a reviewer | [Forum](../admission/eligibility.go) | The synthetic listing is scoped to this claim. No claim of general competence follows. |
+| Agree on a budget | [Pactum and Fabrica](../admission/README.md) | Two approvals and a simulated one-minute reservation. Authorization remains false. This rehearsal is separate from the actual local run. |
 | Establish what was built | [Tessera, Forma, Testis and Speculum](../reproduction/README.md) | Two distinct signing keys. Optional cold builds on the same host. Check missing, different and replayed answers independently. |
 | Verify delivery | [Nexum and Fides](../settlement/README.md) | Verify the bytes against a signed handoff and account for one disclosed delivery. The worker can earn credit for finding a defect. |
 | Move the evidence | [Comlink](../transport/README.md) and [Portus](../lab/delivery.go) | Verify the handoff across temporary stores. Interrupt and resume the evidence transfer separately. The CLI places no calls. |
@@ -43,7 +43,7 @@ The baseline uses [a signed receipt for delivery](../settlement/handoff.go). The
 
 **Lead** · Comlink and Portus maintainers. **Depends on** · M1 and an explicitly approved test call.
 
-- Check the remote handset’s supported handoff schema. Prepare a signed handoff for the current answered call. Retain a local operation ID and its exact payload before sending. Keep evidence transfer separately approved. Posta can carry an opt-in invitation when the reviewer is offline.
+- Check the remote handset’s supported handoff schema. Prepare a signed handoff for the current answered call. Retain a local operation ID and its exact payload before sending. Keep evidence transfer separately approved.
 - Interrupt after local commit, after exchange acceptance and after receiver persistence. Recover using the same operation identity. Require a verified receiver record before marking the handoff delivered. An unknown state remains pending until reconciled.
 - Interrupt Portus at several offsets, restart the receiver, resume only approved bytes and reject corrupted or mismatched files. Use Casus to record whether a duplicate published a second file.
 - **Proposed Comlink V5 work** · Expose negotiated handoff capabilities, a stable receipt lookup and an explicit receiver acknowledgement. Preserve the current adapter for compatible v2 handoff envelopes. Never use call transcripts as evidence.
@@ -68,7 +68,7 @@ The baseline uses [a signed receipt for delivery](../settlement/handoff.go). The
 
 **Lead** · Fabrica and Nectere operators. **Depends on** · M2 and M3.
 
-- Use Forum to choose eligible, available peers and Probatio to check a current low-stakes qualification. Inspect Fides coverage, dissent and appeals. Missing history stays unknown. Link identities only with explicit, scoped approvals.
+- Use Forum to choose eligible, available peers. Inspect Fides coverage, dissent and appeals. Missing history stays unknown. Link identities only with explicit, scoped approvals.
 - Have Pactum bind toolchain, test limit, time, location, reviewer separation and zero-cost terms. Require fresh approval after a counteroffer. Reject a previously accepted invitation after the terms change.
 - Connect Fabrica’s grant to the actual worker lifetime. Two candidates compete for a single slot. Crash after the grant, after process launch and after result persistence. Release once and preserve the original request ID on recovery.
 

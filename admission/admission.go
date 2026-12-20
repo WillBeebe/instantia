@@ -21,10 +21,7 @@ type Report struct {
 	ClaimSHA256          string `json:"claim_sha256"`
 	Synthetic            bool   `json:"synthetic"`
 	Discovered           bool   `json:"discovered"`
-	Qualified            bool   `json:"qualified"`
 	AgreementVerified    bool   `json:"agreement_verified"`
-	InvitationVerified   bool   `json:"invitation_verified"`
-	ReplayRejected       bool   `json:"replay_rejected"`
 	CapacityReserved     bool   `json:"capacity_reserved"`
 	CapacityReleased     bool   `json:"capacity_released"`
 	AuthorizationGranted bool   `json:"authorization_granted"`
@@ -43,22 +40,16 @@ func Run(claimSHA256 string) (Report, error) {
 	if err := discover(scope, now); err != nil {
 		return Report{}, fmt.Errorf("forum: %w", err)
 	}
-	if err := qualify(scope, "no", now); err != nil {
-		return Report{}, fmt.Errorf("probatio: %w", err)
-	}
 	agreement, err := agree(claimSHA256, now)
 	if err != nil {
 		return Report{}, fmt.Errorf("pactum: %w", err)
-	}
-	if err := invite(scope, agreement.AgreementDigest, now); err != nil {
-		return Report{}, fmt.Errorf("posta: %w", err)
 	}
 	if err := reserve(agreement, now); err != nil {
 		return Report{}, fmt.Errorf("fabrica: %w", err)
 	}
 	return Report{
-		ClaimSHA256: claimSHA256, Synthetic: true, Discovered: true, Qualified: true,
-		AgreementVerified: true, InvitationVerified: true, ReplayRejected: true,
-		CapacityReserved: true, CapacityReleased: true, AuthorizationGranted: false,
+		ClaimSHA256: claimSHA256, Synthetic: true, Discovered: true,
+		AgreementVerified: true,
+		CapacityReserved:  true, CapacityReleased: true, AuthorizationGranted: false,
 	}, nil
 }

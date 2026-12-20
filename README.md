@@ -72,7 +72,7 @@ The optional `-build` flag uses Forma to compile the approved source twice with 
 
 | Question | Integration you can exercise |
 | --- | --- |
-| Who could review the claim, under what terms and with what resources? | [Forum, Probatio, Pactum, Posta and Fabrica](admission/README.md) rehearse discovery, qualification, agreement, encrypted invitation and reservation. All are advisory in this exercise. |
+| Who could review the claim, under what terms and with what resources? | [Forum, Pactum and Fabrica](admission/README.md) rehearse discovery, agreement and reservation. All are advisory in this exercise. |
 | Do the artifacts match and can delivery recover? | [Tessera, Forma, Speculum, Testis, Portus and Casus](reproduction/README.md) check roles, artifact equality, disagreement, interruption, duplicate delivery and replay. |
 | Can another reviewer check the evidence receipt? | [Nexum and Fides](settlement/README.md) verify the signed delivery and disclosed history. [Comlink](transport/README.md) carries the handoff format. Portus separately resumes the proof transfer. |
 | How many cases failed and what needs another check? | [Concordia and Vestigium](lab/study.go) combine signed counts and identify stale conclusions. [Nectere](examples/nectere/README.md) can check the study, preview the queue or gate a Linux pipeline. [Legatus](lab/drill.go) renders six reports offline. |

@@ -16,10 +16,6 @@ github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670 h1:mI2BpSu8p5AA68
 github.com/WillBeebe/pactum v0.0.0-20261213220523-05fb0e462670/go.mod h1:BbiDMfQqFkze5Fw6WEQUXL2qXjb6q797Bfw8S0uuYWc=
 github.com/WillBeebe/portus v0.0.0-20261214044438-2d7834092dca h1:55893UQ8YMKsvxZSn98KJT2kYqboDMz04VgvPcVDuGc=
 github.com/WillBeebe/portus v0.0.0-20261214044438-2d7834092dca/go.mod h1:6AdS+SEsqwTpHI9SMHa6NCt6WCP4F/xybaQuSpDtMK0=
-github.com/WillBeebe/posta v0.0.0-20261213220523-b3b79fc5f181 h1:vUbK8BxJWNy9sDsAPdwpQFhydZbp+oR0M0t6kbmeLCE=
-github.com/WillBeebe/posta v0.0.0-20261213220523-b3b79fc5f181/go.mod h1:5PuWOKeHmxxeO34oibdXIqSwFKhpAnL89TnkfkKmhoI=
-github.com/WillBeebe/probatio v0.0.0-20261213220523-264584b42212 h1:ovqzq2dmOq5EdieQhn2Wd01P+8mgzX5ZX99ROvsui2M=
-github.com/WillBeebe/probatio v0.0.0-20261213220523-264584b42212/go.mod h1:MPbHi3K2EbMCIycnAXF7KeqMp5NiRS+tTB/tNHM2NTA=
 github.com/WillBeebe/speculum v0.0.0-20261213220600-e4cc3eb2921b h1:TjPFWE0AjBc4oMWJ0KEP5FiCBYQpcPQeGyWASPXb0+0=
 github.com/WillBeebe/speculum v0.0.0-20261213220600-e4cc3eb2921b/go.mod h1:V2aJmBTNeZBXK6hK8SG0GX17lxFQ7coA0Ts0mC28pUc=
 github.com/WillBeebe/testis v0.0.0-20261216065754-a7be5b86d00f h1:MDAWBs+fRWMMCZi5cT5Xtvcrq5/9hKCNRuYnGV0LC1M=

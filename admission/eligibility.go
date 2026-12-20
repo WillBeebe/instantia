@@ -1,12 +1,10 @@
 package admission
 
 import (
-	"crypto/rand"
 	"errors"
 	"time"
 
 	"github.com/WillBeebe/forum"
-	"github.com/WillBeebe/probatio"
 )
 
 func discover(scope string, now time.Time) error {
@@ -56,42 +54,4 @@ func checkCandidate(dir *forum.Directory, scope string, now time.Time) error {
 		return errors.New("expected one advisory match for the selected witness and claim")
 	}
 	return nil
-}
-
-// The fixture answer models a low-stakes protocol check, not a competence test.
-func qualify(scope, response string, now time.Time) error {
-	const issuer, model, toolchain = "assessor", "fixture", "instantia-v1"
-	pub, key, err := probatio.GenerateKeypair()
-	if err != nil {
-		return err
-	}
-	suite := probatio.Suite{
-		Schema: probatio.SuiteSchema, SuiteID: "replay", Version: "1",
-		Cases: []probatio.ChallengeCase{{ID: "consent", Prompt: "Does a digest alone authorize execution?"}},
-	}
-	answers := probatio.AnswerKey{
-		Schema: probatio.AnswerKeySchema, SuiteID: suite.SuiteID, Version: suite.Version,
-		Nonce:   rand.Text(),
-		Answers: []probatio.ExpectedAnswer{{ID: "consent", Expected: "no", MatchMode: probatio.MatchModeExact}},
-	}
-	suite, digest, err := probatio.CommitSuite(suite, answers)
-	if err != nil {
-		return err
-	}
-	sub := probatio.Submission{
-		Schema: probatio.SubmissionSchema, SuiteID: suite.SuiteID, SuiteVersion: suite.Version,
-		SuiteDigest: digest, Subject: witness, Model: model, Toolchain: toolchain, SubmittedAt: now,
-		Responses: []probatio.SubmissionResponse{{ID: "consent", Output: response}},
-	}
-	cred, _, err := probatio.IssueCredential(suite, answers, sub, probatio.IssueOptions{
-		Issuer: issuer, PrivateKey: key, Context: scope, IssuedAt: now, TTL: lease,
-	})
-	if err != nil {
-		return err
-	}
-	return probatio.VerifyCredential(cred, probatio.VerifyOptions{
-		PinnedPublicKey: pub, ExpectedIssuer: issuer, ExpectedSubject: witness, ExpectedContext: scope,
-		ExpectedSuiteDigest: digest, ExpectedModel: model, ExpectedToolchain: toolchain,
-		MinScore: 1, MinScoreRatio: 1, Now: now,
-	})
 }
