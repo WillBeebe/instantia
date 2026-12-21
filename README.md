@@ -1,12 +1,20 @@
 <p align="center">
-  <img src="site/logo.svg" width="72" height="72" alt="Instantia" />
+  <img src="assets/logo.svg" width="72" height="72" alt="Instantia" />
 </p>
 
 <h1 align="center">Instantia</h1>
 
 <p align="center">
-  <strong>Find the input that breaks the claim.</strong><br />
-  Let another operator replay it and keep the failure as a regression test.
+  <em>in·stan·ti·a</em> (Lat. “objection”) — <strong>“It always preserves the local date.” — Objection.</strong><br />
+  Counterexample discovery, independent replay, and regression gates.
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/stack-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/stack-light.svg" />
+    <img src="assets/stack-light.svg" width="840" height="176" alt="Instantia light header plate: The red correction — cream calendar proof sheet slashed by vivid red FEB 29 correction" />
+  </picture>
 </p>
 
 <p align="center">
@@ -19,13 +27,19 @@
 </p>
 
 <p align="center">
-  <a href="https://catena.fyi/">Catena</a> ·
+  <a href="https://catena.fyi/">Catena 1.0</a> ·
   <a href="https://comlink.fyi/">Comlink</a> ·
   <a href="https://nexum.fyi/">Nexum</a> ·
   <a href="https://fari.fyi/">Fari</a> ·
   <a href="https://nectere.fyi/">Nectere</a> ·
+  <a href="https://catena.fyi/cogitamus/">Cogitamus</a> ·
+  <a href="https://catena.fyi/atlas.html">Atlas</a> ·
   <a href="https://catena.fyi/engineering.html">Engineering</a>
 </p>
+
+> Even at 00:30 on March 1, 2024, one hour ahead of UTC? February 29, says the program.
+>
+> Instantia looks for the input that breaks a claim. A second operator replays the failure. Keep that input as a regression test, and the next version has to answer the same question.
 
 Instantia is an experimental Go library and offline CLI. Two builds can match byte for byte and still give the wrong answer. The example asks a formatter to preserve the calendar date in the supplied time zone.
 

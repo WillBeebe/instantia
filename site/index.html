@@ -1,42 +1,48 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#080b13" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
-<title>Instantia — Find the input that breaks the claim</title>
-<meta name="description" content="Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.">
+<meta name="theme-color" content="#151413" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6ebd8" media="(prefers-color-scheme: light)">
+<title>Instantia — The red correction · Find the input that breaks the claim</title>
+<meta name="description" content="“It always preserves the local date.” — Objection. Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.">
 <link rel="canonical" href="https://catena.fyi/instantia/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://catena.fyi/instantia/">
-<meta property="og:title" content="Instantia — Find the input that breaks the claim">
-<meta property="og:description" content="Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.">
-<meta property="og:image" content="https://catena.fyi/favicon.png">
+<meta property="og:title" content="Instantia — The red correction · Find the input that breaks the claim">
+<meta property="og:description" content="“It always preserves the local date.” — Objection. Find an input that breaks a claim, let another operator replay it and keep the failure as a regression test.">
+<meta property="og:image" content="https://catena.fyi/instantia/favicon.png">
 <meta name="twitter:card" content="summary">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
 <link rel="icon" type="image/png" href="./favicon.png" sizes="128x128">
 <link rel="icon" href="./favicon.ico" sizes="any">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./identity.css">
 <script src="./site.js" defer></script>
+<script src="./identity.js" defer></script>
 </head>
 <body>
-<div class="site" data-page="lead" data-name="Instantia" data-default="verdict" style="--accent-l:#b52a2a;--accent-d:#ff8a8a;--second-l:#97530d;--second-d:#f4bc74">
+<div class="site" data-page="lead" data-name="Instantia" data-default="verdict">
 <a href="#main" class="skip">Skip to content</a>
-<div class="rail"><nav class="wrap network" aria-label="Ecosystem">
-  <a href="https://catena.fyi/">Catena</a>
+<div class="rail"><nav class="wrap network" aria-label="Catena ecosystem">
+  <a href="https://catena.fyi/">Catena 1.0</a>
   <a href="https://comlink.fyi/">Comlink</a>
   <a href="https://nexum.fyi/">Nexum</a>
   <a href="https://fari.fyi/">Fari</a>
   <a href="https://nectere.fyi/">Nectere</a>
+  <a href="https://catena.fyi/cogitamus/">Cogitamus</a>
+  <a href="https://catena.fyi/atlas.html">Atlas</a>
   <a class="engineering" href="https://catena.fyi/engineering.html">Engineering</a>
   <a href="https://catena.fyi/#collection">Collection</a>
   <a href="https://github.com/WillBeebe/instantia" target="_blank" rel="noopener">GitHub ↗</a>
+  <button type="button" class="cid-theme-btn" data-eco-theme-toggle data-cid-standalone-toggle aria-pressed="false">Dark mode</button>
 </nav></div>
+<div class="cid-world" data-world="instantia">
 <header><div class="wrap top">
 <a class="brand" href="#counterexample" aria-label="Instantia home">
-<svg aria-hidden="true" width="34" height="34" viewBox="0 0 36 36" fill="none" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"><path class="mk-a" d="M18 3.5 32.5 18 18 32.5 3.5 18Z"/><path class="mk-b" d="M18 11.5v8.5M18 24.5v.2"/></svg>instantia</a>
+<img src="./logo.svg" width="34" height="34" alt="" aria-hidden="true">Instantia<span class="brand-edition">v0.3.0</span></a>
 <nav class="primary" aria-label="Instantia">
   <a href="#counterexample">Counterexample</a><a href="#inspector">Inspector</a><a href="#guide">Guide</a>
 </nav>
@@ -84,9 +90,39 @@ Keep evidence local by default and retain the trusted claim digest independently
 <noscript><p>Read the walkthrough below or <a href="./agents.md">open the setup brief</a>. The interactive checks need JavaScript.</p></noscript>
 <main id="main" tabindex="-1">
 <section class="view" id="counterexample" aria-label="Counterexample">
-  <div class="eyebrow lead">Go library &amp; CLI &nbsp; / &nbsp; Experiment</div>
-  <h1 tabindex="-1">Find the input that breaks the claim.</h1>
-  <p class="deck">Two builds can match byte for byte and still give the wrong answer. Instantia finds a failing input, lets another operator replay it and keeps the failure as a regression test.</p>
+  <div class="cid-hero">
+    <div class="cid-hero-in">
+      <div>
+        <div class="cid-eyebrow"><span>11 · <em>in·stan·ti·a</em> (objection)</span><span class="cid-pill">v0.3.0</span><span>Go library &amp; CLI · Experiment</span></div>
+        <h1 class="cid-title" tabindex="-1">Instantia — The red correction</h1>
+        <p class="cid-headline">“It always preserves the local date.” — Objection.</p>
+        <div class="cid-lead">
+          <p>Even at 00:30 on March 1, 2024, one hour ahead of UTC? February 29, says the program.</p>
+          <p>Instantia looks for the input that breaks a claim. A second operator replays the failure. Keep that input as a regression test, and the next version has to answer the same question.</p>
+        </div>
+        <p class="cid-turn">Move local time before 01:00 UTC+01 and watch the red correction tear across March 1.</p>
+        <div class="cid-device-row">
+          <div class="cid-device-mark" data-cid-device="instantia"></div>
+          <div class="cid-device-meta"><strong>Strike proof</strong><br>Regression or challenge marker · Counterexample discovery, independent replay, and regression gates</div>
+        </div>
+      </div>
+      <div class="cid-stage-card">
+        <div class="cid-stage-head">
+          <h2>Break the date</h2>
+          <span class="cid-stage-archetype">Calendar proof sheet · stark numerals &amp; crimson rip</span>
+        </div>
+        <p class="cid-stage-help">Move the local time toward midnight. The UTC-first formatter crosses a date boundary. The rip appears only when the example refutes the claim.</p>
+        <div id="cid-instantia-mount" data-cid-mount="instantia"></div>
+        <noscript><div class="cid-noscript"><strong>Instantia — The red correction:</strong> Break the date. Move the local time toward midnight. The UTC-first formatter crosses a date boundary. The rip appears only when the example refutes the claim. Move local time before 01:00 UTC+01 and watch the red correction tear across March 1.</div></noscript>
+      </div>
+    </div>
+  </div>
+  <div class="cid-section-lead">
+    <div>
+      <h2>Find the input that breaks the claim.</h2>
+      <p>Two builds can match byte for byte and still give the wrong answer. Instantia finds a failing input, lets another operator replay it and keeps the failure as a regression test.</p>
+    </div>
+  </div>
   <div class="panel">
     <div class="bar between">
       <span><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.55" aria-hidden="true"><path d="M5 6v8m2 0h3q5 0 5-5V6"/><circle cx="5" cy="4" r="2"/><circle cx="15" cy="4" r="2"/><circle cx="5" cy="16" r="2"/></svg>Replay a calendar bug</span>
@@ -311,14 +347,16 @@ bin/instantia drill -build -out &quot;$out/run&quot; &gt; &quot;$out/result.json
 </section>
 </main>
 <footer class="between"><nav class="network" aria-label="Resources">
-  <a href="https://catena.fyi/">Catena</a>
+  <a href="https://catena.fyi/">Catena 1.0</a>
   <a href="https://comlink.fyi/">Comlink</a>
   <a href="https://nexum.fyi/">Nexum</a>
   <a href="https://fari.fyi/">Fari</a>
   <a href="https://nectere.fyi/">Nectere</a>
+  <a href="https://catena.fyi/atlas.html">Atlas</a>
   <a href="https://github.com/WillBeebe/instantia" target="_blank" rel="noopener">GitHub ↗</a>
   <a href="./agents.md">agents.md</a>
-</nav><span>Experiment · Apache 2.0</span></footer>
+</nav><span>11 · The red correction · Apache 2.0</span></footer>
+</div>
 </div>
 </div>
 </body>
