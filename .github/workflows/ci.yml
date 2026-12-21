@@ -5,61 +5,194 @@ on:
   pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOWORK: "off"
 
 jobs:
-  replay:
+  static-and-site:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
       - name: Check website links and setup brief
-        run: go run -mod=readonly ./cmd/instantia-site --check
-      - name: Verify packages, Go + Fari research models, and signed counterexample replay
+        shell: bash
         run: |
+          set -euo pipefail
+          go run -mod=readonly ./cmd/instantia-site --check
+      - name: Verify Go modules, formatting, and vet
+        shell: bash
+        run: |
+          set -euo pipefail
           go mod download
           go mod verify
           go mod tidy -diff
           test -z "$(gofmt -l .)"
-          go vet ./...
-          go test -race -count=1 ./...
+          go vet -mod=readonly ./...
+
+  unit-race-and-rehearse:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Verify packages, Go + Fari research models, and signed counterexample replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -mod=readonly -race -count=1 ./...
           go build -mod=readonly -o bin/instantia ./cmd/instantia
           go build -mod=readonly -o bin/instantia-history ./cmd/instantia-history
           go build -mod=readonly -o bin/instantia-samples ./cmd/instantia-samples
           go build -mod=readonly -o bin/instantia-research ./cmd/instantia-research
           ./scripts/rehearse.sh
+
+  drill-and-receipt:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
       - name: Reproduce the candidate twice and check the receipt
+        shell: bash
         run: |
+          set -euo pipefail
+          go build -mod=readonly -o bin/instantia ./cmd/instantia
           bin/instantia drill -build -out "$RUNNER_TEMP/drill" > "$RUNNER_TEMP/build.json"
-          INSTANTIA_BUILD_REPORT="$RUNNER_TEMP/build.json" go test -count=1 -v -run '^TestCompiledCalendar$' ./lab
+          INSTANTIA_BUILD_REPORT="$RUNNER_TEMP/build.json" go test -mod=readonly -count=1 -v -run '^TestCompiledCalendar$' ./lab
           cd "$RUNNER_TEMP/drill"
           "$GITHUB_WORKSPACE/bin/instantia" receipt -pins pins.json -delivery delivery.json -proof evidence.json
           test -s dashboard.html
-      - uses: actions/checkout@v6
+      - name: Upload drill outputs for Nectere interoperability check
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: instantia-drill
+          path: ${{ runner.temp }}/drill
+          if-no-files-found: error
+          retention-days: 1
+
+  nectere-interop:
+    needs: [drill-and-receipt]
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: WillBeebe/nectere
           ref: bb6b3adf5e61f877ed002d5165376215903cd745
           path: upstream/nectere
           persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Download drill outputs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: instantia-drill
+          path: ${{ runner.temp }}/drill
       - name: Validate the lease profile, study and recheck queue
+        shell: bash
         run: |
+          set -euo pipefail
           ./examples/nectere/check-upstream.sh upstream/nectere HEAD
           (cd upstream/nectere && go test -mod=readonly -short -tags=nexum_integration -count=1 -run 'Instantia|^TestNexumRequiredMethods$' ./internal/mcp ./internal/swarm)
+          mkdir -p "$GITHUB_WORKSPACE/bin"
           (cd upstream/nectere && go build -mod=readonly -o "$GITHUB_WORKSPACE/bin/dag-ctl" ./cmd/dag-ctl)
           ./scripts/check-nectere.sh bin/dag-ctl "$RUNNER_TEMP/drill"
-      - uses: actions/checkout@v6
+
+  comlink-interop:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           repository: WillBeebe/comlink
           ref: 29346babf6836639e0b0d0892b425b7b12fd64bb
           path: upstream/comlink
           persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
       - name: Verify the offline Comlink handoff
+        shell: bash
         run: |
+          set -euo pipefail
           (cd upstream/comlink && go mod download)
-          INSTANTIA_COMLINK_CHECKOUT="$PWD/upstream/comlink" go test -count=1 -run TestComlinkInterop -v ./transport
+          INSTANTIA_COMLINK_CHECKOUT="$PWD/upstream/comlink" go test -mod=readonly -count=1 -run TestComlinkInterop -v ./transport
+
+  replay:
+    name: replay
+    if: always()
+    needs:
+      - static-and-site
+      - unit-race-and-rehearse
+      - drill-and-receipt
+      - nectere-interop
+      - comlink-interop
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all upstream jobs to succeed
+        shell: bash
+        env:
+          STATIC_RESULT: ${{ needs.static-and-site.result }}
+          UNIT_RESULT: ${{ needs.unit-race-and-rehearse.result }}
+          DRILL_RESULT: ${{ needs.drill-and-receipt.result }}
+          NECTERE_RESULT: ${{ needs.nectere-interop.result }}
+          COMLINK_RESULT: ${{ needs.comlink-interop.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for pair in \
+            "static-and-site:${STATIC_RESULT}" \
+            "unit-race-and-rehearse:${UNIT_RESULT}" \
+            "drill-and-receipt:${DRILL_RESULT}" \
+            "nectere-interop:${NECTERE_RESULT}" \
+            "comlink-interop:${COMLINK_RESULT}"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            echo "${name}: ${result}"
+            if [ "${result}" != "success" ]; then
+              echo "ERROR: upstream job '${name}' did not succeed (result=${result})" >&2
+              failed=1
+            fi
+          done
+          if [ "${failed}" -ne 0 ]; then
+            exit 1
+          fi
+          echo "All parallel replay and cooperation checks succeeded."
