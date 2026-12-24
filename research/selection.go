@@ -14,11 +14,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"time"
 
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 	"github.com/WillBeebe/instantia/research/internal/policy"
 )
 
@@ -30,10 +30,6 @@ const (
 	SelectionWidth        = 16
 	SelectionLearningRate = 0.04
 	SelectionWeightCount  = SelectionWidth*2 + SelectionWidth + SelectionWidth + 1 // 65
-)
-
-var selectionStampRe = regexp.MustCompile(
-	`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$`,
 )
 
 // SelectionModel is the 65-parameter pure Go MLP (2 -> 16 tanh -> 1 logit).
@@ -86,9 +82,9 @@ func SelectionFeatures(stamp string) ([2]float64, error) {
 	if err != nil {
 		return [2]float64{}, err
 	}
-	second := float64(3600*t.Hour() + 60*t.Minute() + t.Second())
 	_, offsetSec := t.Zone()
-	return [2]float64{second/43200.0 - 1.0, float64(offsetSec) / 43200.0}, nil
+	f := researchfari.ScaleSelectionFeatures(int64(t.Hour()), int64(t.Minute()), int64(t.Second()), int64(offsetSec))
+	return [2]float64{f.F0, f.F1}, nil
 }
 
 // Forward computes the scalar failure logit for feature vector x.
@@ -119,30 +115,18 @@ func (m *SelectionModel) Flatten() []float64 {
 
 // Unflatten loads 65 finite float32-bounded weights into a SelectionModel.
 func UnflattenSelectionModel(values []float64) (*SelectionModel, error) {
-	if len(values) != SelectionWeightCount {
+	if ok, err := researchfari.TryValidateSelectionWeights(values); err != nil || !ok {
 		return nil, errors.New("expected 65 finite float32 weights")
-	}
-	for _, v := range values {
-		if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > 3.4e38 {
-			return nil, errors.New("expected 65 finite float32 weights")
-		}
 	}
 	m := &SelectionModel{}
 	pos := 0
 	for h := 0; h < SelectionWidth; h++ {
-		m.W1[h][0] = values[pos]
-		m.W1[h][1] = values[pos+1]
+		m.W1[h][0], m.W1[h][1] = values[pos], values[pos+1]
 		pos += 2
 	}
-	for h := 0; h < SelectionWidth; h++ {
-		m.B1[h] = values[pos]
-		pos++
-	}
-	for h := 0; h < SelectionWidth; h++ {
-		m.W2[h] = values[pos]
-		pos++
-	}
-	m.B2 = values[pos]
+	copy(m.B1[:], values[32:48])
+	copy(m.W2[:], values[48:64])
+	m.B2 = values[64]
 	return m, nil
 }
 
@@ -230,27 +214,25 @@ func (m *SelectionModel) PickSlates(slates [][]string) ([]int, error) {
 		if len(row) == 0 {
 			return nil, errors.New("empty slate")
 		}
-		bestIdx := 0
-		bestLogit := math.Inf(-1)
+		logits := make([]float64, len(row))
 		for j, stamp := range row {
 			f, err := SelectionFeatures(stamp)
 			if err != nil {
 				return nil, err
 			}
-			z := m.Forward(f)
-			if math.IsNaN(z) || math.IsInf(z, 0) {
-				return nil, errors.New("nonfinite model score")
-			}
-			if j == 0 || z > bestLogit {
-				bestLogit = z
-				bestIdx = j
-			}
+			logits[j] = m.Forward(f)
 		}
-		ok, err := policy.ValidSelectionIndex(uint64(bestIdx), uint64(len(row)))
-		if err != nil || !ok {
+		bestIdx, err := researchfari.TryPickBestSlate(logits)
+		if err != nil {
+			return nil, err
+		}
+		if bestIdx == -2 {
+			return nil, errors.New("nonfinite model score")
+		}
+		if ok, err := policy.ValidSelectionIndex(uint64(bestIdx), uint64(len(row))); err != nil || !ok {
 			return nil, errors.New("selection index out of bounds")
 		}
-		picks[i] = bestIdx
+		picks[i] = int(bestIdx)
 	}
 	return picks, nil
 }
@@ -395,7 +377,7 @@ func LoadSelectionModel(path string) (*SelectionModel, error) {
 			return nil, errors.New("expected 65 finite float32 weights")
 		}
 		v, err := num.Float64()
-		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > 3.4e38 {
+		if err != nil {
 			return nil, errors.New("expected 65 finite float32 weights")
 		}
 		weights[i] = v
@@ -421,7 +403,8 @@ func RankSelection(modelPath string, r io.Reader) (int, error) {
 	stamps := make([]string, len(rawArr))
 	for i, item := range rawArr {
 		s, ok := item.(string)
-		if !ok || !selectionStampRe.MatchString(s) {
+		tsOK, tsErr := researchfari.TryIsValidSelectionTimestamp(s)
+		if !ok || tsErr != nil || !tsOK {
 			return 0, errors.New("expected 1 to 64 timestamps with numeric offsets or Z")
 		}
 		if _, err := time.Parse(time.RFC3339Nano, s); err != nil {

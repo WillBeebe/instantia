@@ -239,3 +239,22 @@ func TestSourcesInvalidRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestSourcesCodexStandard70ByteFilename(t *testing.T) {
+	// Blocking 1b: standard 70-byte rollout-<time>-<uuid>.jsonl filename must be found by IterTurns("codex").
+	root := t.TempDir()
+	rel := "sessions/2026/12/23/rollout-2026-12-23T10-00-00-01234567-89ab-cdef-0123-456789abcdef.jsonl"
+	writeJSONL(t, root, rel, map[string]any{
+		"type":      "response_item",
+		"timestamp": "T",
+		"payload": map[string]any{
+			"type":    "message",
+			"role":    "user",
+			"content": []any{map[string]any{"type": "input_text", "text": "hello codex"}},
+		},
+	})
+	turns, err := IterTurns("codex", root)
+	if err != nil || len(turns) != 1 || turns[0].Text != "hello codex" {
+		t.Fatalf("IterTurns(codex, 70B name) = (%v, %v), want 1 turn", len(turns), err)
+	}
+}

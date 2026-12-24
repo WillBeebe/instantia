@@ -1,0 +1,2400 @@
+fari 5
+
+export application instantia_research_engine
+
+profile
+    name "instantia_research_engine"
+    max_loop_steps 2097152
+    max_alloc_bytes 134217728
+    max_call_depth 48
+    allow_float64 true
+    float_nan canonical
+    float_inf allow
+    float_rounding half_even
+end
+
+export type F64 = Float64<canonical, allow, half_even>
+
+export record SplitEpisodeIn
+    group: Utf8<0, 256>
+    fingerprint: Utf8<0, 256>
+    label: Utf8<0, 32>
+    also_in: Seq<Utf8<0, 256>, 0, 68>
+end
+
+export record SplitResult
+    ok: Bool
+    message: Utf8<0, 128>
+    bin0: Seq<Int64, 0, 4096>
+    bin1: Seq<Int64, 0, 4096>
+    bin2: Seq<Int64, 0, 4096>
+    resolved: Seq<Utf8<0, 256>, 0, 4096>
+end
+
+export record ScoresOut
+    brier: F64
+    auroc: F64
+    average_precision: F64
+end
+
+export record GroupDeltasOut
+    mean_delta: F64
+    group_sums: Seq<F64, 0, 4096>
+    group_counts: Seq<F64, 0, 4096>
+end
+
+export record AntigravityDecision
+    keep: Bool
+    role: Utf8<0, 32>
+    body: Utf8<0, 65536>
+end
+
+export record MatrixObserverIn
+    id: Utf8<0, 256>
+    kind: Utf8<0, 64>
+    scope: Utf8<0, 128>
+    observed_at: Utf8<0, 128>
+    evidence_sha256: Utf8<0, 128>
+    parents: Seq<Utf8<0, 256>, 0, 128>
+end
+
+export record MatrixCommitOut
+    id: Utf8<0, 256>
+    repo: Utf8<0, 64>
+    day: Utf8<0, 32>
+    parents: Seq<Utf8<0, 256>, 0, 128>
+end
+
+export record MatrixDecisionOut
+    id: Utf8<0, 256>
+    kind: Utf8<0, 64>
+    evidence: Utf8<0, 128>
+    parents: Seq<Utf8<0, 256>, 0, 128>
+end
+
+export record MatrixObserverResult
+    ok: Bool
+    commits: Seq<MatrixCommitOut, 0, 4096>
+    decisions: Seq<MatrixDecisionOut, 0, 8192>
+end
+
+export record MatrixEpisodeIn
+    id: Utf8<0, 128>
+    source: Utf8<0, 64>
+    label: Utf8<0, 32>
+    proposal: Utf8<0, 128>
+    digest: Utf8<0, 128>
+    has_start: Bool
+    start: Utf8<0, 128>
+    has_end: Bool
+    end_ts: Utf8<0, 128>
+    prefix: Seq<Seq<Utf8<0, 64>, 0, 64>, 0, 16>
+    links: Seq<Utf8<0, 128>, 0, 130>
+end
+
+export record MatrixEpisodeOut
+    n: Int64
+    short_id: Utf8<0, 32>
+    source: Utf8<0, 64>
+    label: Utf8<0, 32>
+    has_start: Bool
+    start_day: Utf8<0, 32>
+    has_end: Bool
+    end_day: Utf8<0, 32>
+    prefix: Seq<Seq<Utf8<0, 64>, 0, 64>, 0, 16>
+    links: Seq<Utf8<0, 128>, 0, 130>
+end
+
+export record MatrixEpisodesResult
+    ok: Bool
+    episodes: Seq<MatrixEpisodeOut, 0, 4096>
+end
+
+export record GenesisValidation
+    ok: Bool
+    message: Utf8<0, 128>
+end
+
+export record CommitHeaderInfo
+    has_sig: Bool
+    has_ssh_sig: Bool
+    parents: Seq<Utf8<0, 128>, 0, 66>
+end
+
+export record MentionScanOut
+    counts: Seq<UInt64, 0, 256>
+    hits: Seq<Utf8<0, 64>, 0, 256>
+end
+
+export record CursorMdLineStep
+    next_fence_ch: UInt8
+    next_fence_len: UInt64
+    is_heading: Bool
+    heading_role: Utf8<0, 32>
+end
+
+export record GroupOrderItem
+    name: Utf8<0, 256>
+    count: UInt64
+    c0: F64
+    c1: F64
+    c2: F64
+end
+
+# ---------------------------------------------------------------------------
+# Bounded Container Helpers
+# ---------------------------------------------------------------------------
+
+pure fn append_i64_4096(xs: Seq<Int64, 0, 4096>, v: Int64) -> Seq<Int64, 0, 4096>
+    let r: Result<Seq<Int64, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_f64_69(xs: Seq<F64, 0, 69>, v: F64) -> Seq<F64, 0, 69>
+    let r: Result<Seq<F64, 0, 69>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_f64_4096(xs: Seq<F64, 0, 4096>, v: F64) -> Seq<F64, 0, 4096>
+    let r: Result<Seq<F64, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_u64_256(xs: Seq<UInt64, 0, 256>, v: UInt64) -> Seq<UInt64, 0, 256>
+    let r: Result<Seq<UInt64, 0, 256>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_s64_256(xs: Seq<Utf8<0, 64>, 0, 256>, v: Utf8<0, 64>) -> Seq<Utf8<0, 64>, 0, 256>
+    let r: Result<Seq<Utf8<0, 64>, 0, 256>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_s64_512(xs: Seq<Utf8<0, 64>, 0, 512>, v: Utf8<0, 64>) -> Seq<Utf8<0, 64>, 0, 512>
+    let r: Result<Seq<Utf8<0, 64>, 0, 512>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn set_add_s64_512(s: Set<Utf8<0, 64>, 512>, x: Utf8<0, 64>) -> Set<Utf8<0, 64>, 512>
+    let r: Result<Set<Utf8<0, 64>, 512>, Unit> = s.add(x)
+    match r
+        Ok(out) -> out
+        Err(_) -> s
+    end
+end
+
+pure fn append_s128_66(xs: Seq<Utf8<0, 128>, 0, 66>, v: Utf8<0, 128>) -> Seq<Utf8<0, 128>, 0, 66>
+    let r: Result<Seq<Utf8<0, 128>, 0, 66>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_s256_4096(xs: Seq<Utf8<0, 256>, 0, 4096>, v: Utf8<0, 256>) -> Seq<Utf8<0, 256>, 0, 4096>
+    let r: Result<Seq<Utf8<0, 256>, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_gorder_4096(xs: Seq<GroupOrderItem, 0, 4096>, v: GroupOrderItem) -> Seq<GroupOrderItem, 0, 4096>
+    let r: Result<Seq<GroupOrderItem, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_commit_4096(xs: Seq<MatrixCommitOut, 0, 4096>, v: MatrixCommitOut) -> Seq<MatrixCommitOut, 0, 4096>
+    let r: Result<Seq<MatrixCommitOut, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_dec_8192(xs: Seq<MatrixDecisionOut, 0, 8192>, v: MatrixDecisionOut) -> Seq<MatrixDecisionOut, 0, 8192>
+    let r: Result<Seq<MatrixDecisionOut, 0, 8192>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn append_mep_4096(xs: Seq<MatrixEpisodeOut, 0, 4096>, v: MatrixEpisodeOut) -> Seq<MatrixEpisodeOut, 0, 4096>
+    let r: Result<Seq<MatrixEpisodeOut, 0, 4096>, Unit> = xs.append(v)
+    match r
+        Ok(out) -> out
+        Err(_) -> xs
+    end
+end
+
+pure fn map_put_uf(m: Map<Utf8<0, 256>, Utf8<0, 256>, 16384>, k: Utf8<0, 256>, v: Utf8<0, 256>) -> Map<Utf8<0, 256>, Utf8<0, 256>, 16384>
+    let r: Result<Map<Utf8<0, 256>, Utf8<0, 256>, 16384>, Unit> = m.put(k, v)
+    match r
+        Ok(out) -> out
+        Err(_) -> m
+    end
+end
+
+pure fn map_put_u64_f64(m: Map<UInt64, F64, 128>, k: UInt64, v: F64) -> Map<UInt64, F64, 128>
+    let r: Result<Map<UInt64, F64, 128>, Unit> = m.put(k, v)
+    match r
+        Ok(out) -> out
+        Err(_) -> m
+    end
+end
+
+pure fn map_put_str_i64(m: Map<Utf8<0, 256>, Int64, 4096>, k: Utf8<0, 256>, v: Int64) -> Map<Utf8<0, 256>, Int64, 4096>
+    let r: Result<Map<Utf8<0, 256>, Int64, 4096>, Unit> = m.put(k, v)
+    match r
+        Ok(out) -> out
+        Err(_) -> m
+    end
+end
+
+pure fn map_put_dec_idx(m: Map<Utf8<0, 256>, Int64, 8192>, k: Utf8<0, 256>, v: Int64) -> Map<Utf8<0, 256>, Int64, 8192>
+    let r: Result<Map<Utf8<0, 256>, Int64, 8192>, Unit> = m.put(k, v)
+    match r
+        Ok(out) -> out
+        Err(_) -> m
+    end
+end
+
+pure fn map_put_f64_i64(m: Map<Int64, F64, 4096>, k: Int64, v: F64) -> Map<Int64, F64, 4096>
+    let r: Result<Map<Int64, F64, 4096>, Unit> = m.put(k, v)
+    match r
+        Ok(out) -> out
+        Err(_) -> m
+    end
+end
+
+pure fn set_add_s64_256(s: Set<Utf8<0, 64>, 256>, x: Utf8<0, 64>) -> Set<Utf8<0, 64>, 256>
+    let r: Result<Set<Utf8<0, 64>, 256>, Unit> = s.add(x)
+    match r
+        Ok(out) -> out
+        Err(_) -> s
+    end
+end
+
+pure fn set_add_s256_16384(s: Set<Utf8<0, 256>, 16384>, x: Utf8<0, 256>) -> Set<Utf8<0, 256>, 16384>
+    let r: Result<Set<Utf8<0, 256>, 16384>, Unit> = s.add(x)
+    match r
+        Ok(out) -> out
+        Err(_) -> s
+    end
+end
+
+pure fn set_add_s256_4096(s: Set<Utf8<0, 256>, 4096>, x: Utf8<0, 256>) -> Set<Utf8<0, 256>, 4096>
+    let r: Result<Set<Utf8<0, 256>, 4096>, Unit> = s.add(x)
+    match r
+        Ok(out) -> out
+        Err(_) -> s
+    end
+end
+
+pure fn set_add_s256_8192(s: Set<Utf8<0, 256>, 8192>, x: Utf8<0, 256>) -> Set<Utf8<0, 256>, 8192>
+    let r: Result<Set<Utf8<0, 256>, 8192>, Unit> = s.add(x)
+    match r
+        Ok(out) -> out
+        Err(_) -> s
+    end
+end
+
+pure fn slice_u64_to_64(s: Utf8<0, 65536>, lo: UInt64, hi: UInt64) -> Utf8<0, 64>
+    let r: Result<Utf8<0, 64>, Unit> = s.byte_slice(lo, hi)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn slice_u64_to_128(s: Utf8<0, 65536>, lo: UInt64, hi: UInt64) -> Utf8<0, 128>
+    let r: Result<Utf8<0, 128>, Unit> = s.byte_slice(lo, hi)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn slice_u64_to_65536(s: Utf8<0, 65536>, lo: UInt64, hi: UInt64) -> Utf8<0, 65536>
+    let r: Result<Utf8<0, 65536>, Unit> = s.byte_slice(lo, hi)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn slice_128_to_32(s: Utf8<0, 128>, lo: UInt64, hi: UInt64) -> Utf8<0, 32>
+    let r: Result<Utf8<0, 32>, Unit> = s.byte_slice(lo, hi)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn concat_256(a: Utf8<0, 256>, b: Utf8<0, 256>) -> Utf8<0, 256>
+    let r: Result<Utf8<0, 256>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+pure fn cmp_str_64(a: Utf8<0, 64>, b: Utf8<0, 64>) -> Int8
+    let na: UInt64 = a.byte_len()
+    let nb: UInt64 = b.byte_len()
+    let lim: UInt64 = if na < nb then na else nb end
+    repeat max_iters 65 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= lim then
+            if na < nb then break -1i8 else if na > nb then break 1i8 else break 0i8 end end
+        end
+        let ba: UInt8 = a.byte_at(cur_i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(cur_i).unwrap_or(0u8)
+        if ba < bb then break -1i8 end
+        if ba > bb then break 1i8 end
+        continue(cur_i + 1u64)
+    end
+end
+
+pure fn cmp_str_256(a: Utf8<0, 256>, b: Utf8<0, 256>) -> Int8
+    let na: UInt64 = a.byte_len()
+    let nb: UInt64 = b.byte_len()
+    let lim: UInt64 = if na < nb then na else nb end
+    repeat max_iters 257 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= lim then
+            if na < nb then break -1i8 else if na > nb then break 1i8 else break 0i8 end end
+        end
+        let ba: UInt8 = a.byte_at(cur_i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(cur_i).unwrap_or(0u8)
+        if ba < bb then break -1i8 end
+        if ba > bb then break 1i8 end
+        continue(cur_i + 1u64)
+    end
+end
+
+pure fn cmp_f64_desc(a: F64, b: F64) -> Int8
+    if a > b then
+        -1i8
+    else
+        if a < b then 1i8 else 0i8 end
+    end
+end
+
+pure fn cmp_group_order(a: GroupOrderItem, b: GroupOrderItem) -> Int8
+    if a.count > b.count then
+        -1i8
+    else
+        if a.count < b.count then
+            1i8
+        else
+            cmp_str_256(a.name, b.name)
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+# Train: Encode, Split, Scores, Quantile, Compare Group Deltas, Audit Close
+# ---------------------------------------------------------------------------
+
+pure fn vocab_idx(tok: Utf8<0, 64>) -> Int64
+    if str_eq(tok, "empty") then
+        return 0i64
+    end
+    if str_eq(tok, "short") then
+        return 1i64
+    end
+    if str_eq(tok, "medium") then
+        return 2i64
+    end
+    if str_eq(tok, "long") then
+        return 3i64
+    end
+    if str_eq(tok, "challenge") then
+        return 4i64
+    end
+    if str_eq(tok, "assent") then
+        return 5i64
+    end
+    if str_eq(tok, "probe") then
+        return 6i64
+    end
+    if str_eq(tok, "other") then
+        return 7i64
+    end
+    if str_eq(tok, "ask") then
+        return 8i64
+    end
+    if str_eq(tok, "recommend") then
+        return 9i64
+    end
+    if str_eq(tok, "commit") then
+        return 10i64
+    end
+    if str_eq(tok, "done") then
+        return 11i64
+    end
+    if str_eq(tok, "evidence") then
+        return 12i64
+    end
+    if str_eq(tok, "risk") then
+        return 13i64
+    end
+    if str_eq(tok, "boundary") then
+        return 14i64
+    end
+    if str_eq(tok, "uncertain") then
+        return 15i64
+    end
+    if str_eq(tok, "alternatives") then
+        return 16i64
+    end
+    if str_eq(tok, "reason") then
+        return 17i64
+    end
+    if str_eq(tok, "revision") then
+        return 18i64
+    end
+    if str_eq(tok, "hold") then
+        return 19i64
+    end
+    if str_eq(tok, "conditional") then
+        return 20i64
+    end
+    if str_eq(tok, "code") then
+        return 21i64
+    end
+    if str_eq(tok, "numbers") then
+        return 22i64
+    end
+    -1i64
+end
+
+export pure fn encode_prefix(prefix: Seq<Seq<Utf8<0, 64>, 0, 64>, 0, 128>) -> Seq<F64, 0, 69>
+    let plen: UInt64 = prefix.len()
+    let start: UInt64 = if plen > 5u64 then plen - 5u64 else 0u64 end
+    let wlen: UInt64 = plen - start
+    let init_acc: Map<UInt64, F64, 128> = map_new<UInt64, F64, 128>()
+    let filled: Map<UInt64, F64, 128> = repeat max_iters 6 with n: UInt64 = 0u64, acc: Map<UInt64, F64, 128> = init_acc
+        let cur_n: UInt64 = n
+        let cur_acc: Map<UInt64, F64, 128> = acc
+        if cur_n >= wlen then
+            break cur_acc
+        end
+        let bidx: UInt64 = start + (wlen - 1u64 - cur_n)
+        let block: Seq<Utf8<0, 64>, 0, 64> = prefix.get(bidx).unwrap_or([])
+        let slot: UInt64 = if cur_n == 0u64 then 0u64 else if cur_n % 2u64 == 1u64 then 1u64 else 2u64 end end
+        let weight: F64 = if cur_n > 2u64 then 0.5 else 1.0 end
+        let blen: UInt64 = block.len()
+        let next_acc: Map<UInt64, F64, 128> = repeat max_iters 65 with j: UInt64 = 0u64, m: Map<UInt64, F64, 128> = cur_acc
+            let cur_j: UInt64 = j
+            let cur_m: Map<UInt64, F64, 128> = m
+            if cur_j >= blen then
+                break cur_m
+            end
+            let tok: Utf8<0, 64> = block.get(cur_j).unwrap_or("")
+            let vi: Int64 = vocab_idx(tok)
+            let upd: Map<UInt64, F64, 128> = if vi >= 0i64 then
+                let fidx: UInt64 = slot * 23u64 + (vi as UInt64)
+                let prev_v: F64 = cur_m.get(fidx).unwrap_or(0.0)
+                map_put_u64_f64(cur_m, fidx, prev_v + weight)
+            else
+                cur_m
+            end
+            continue(cur_j + 1u64, upd)
+        end
+        continue(cur_n + 1u64, next_acc)
+    end
+    let init_out: Seq<F64, 0, 69> = []
+    repeat max_iters 70 with k: UInt64 = 0u64, out: Seq<F64, 0, 69> = init_out
+        let cur_k: UInt64 = k
+        let cur_out: Seq<F64, 0, 69> = out
+        if cur_k >= 69u64 then
+            break cur_out
+        end
+        let next_out: Seq<F64, 0, 69> = append_f64_69(cur_out, filled.get(cur_k).unwrap_or(0.0))
+        continue(cur_k + 1u64, next_out)
+    end
+end
+
+pure fn uf_find(parent: Map<Utf8<0, 256>, Utf8<0, 256>, 16384>, q: Utf8<0, 256>) -> Utf8<0, 256>
+    if !parent.has(q) then
+        return q
+    end
+    repeat max_iters 16385 with cur: Utf8<0, 256> = q
+        let c: Utf8<0, 256> = cur
+        let p: Utf8<0, 256> = parent.get(c).unwrap_or(c)
+        if str_eq(p, c) then
+            break c
+        end
+        continue(p)
+    end
+end
+
+pure fn label_code(lbl: Utf8<0, 32>) -> Int64
+    if str_eq(lbl, "assent") then
+        return 0i64
+    end
+    if str_eq(lbl, "probe") then
+        return 1i64
+    end
+    if str_eq(lbl, "challenge") then
+        return 2i64
+    end
+    -1i64
+end
+
+export pure fn split_episodes(rows: Seq<SplitEpisodeIn, 0, 4096>) -> SplitResult
+    let n: UInt64 = rows.len()
+    let init_par: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = map_new<Utf8<0, 256>, Utf8<0, 256>, 16384>()
+    let par_map: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = repeat max_iters 4097 with i: UInt64 = 0u64, pm: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = init_par
+        let cur_i: UInt64 = i
+        let cur_pm: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = pm
+        if cur_i >= n then
+            break cur_pm
+        end
+        let r: SplitEpisodeIn = rows.get(cur_i).unwrap_or(SplitEpisodeIn { group: "", fingerprint: "", label: "", also_in: [] })
+        let pm0: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = if !cur_pm.has(r.group) then map_put_uf(cur_pm, r.group, r.group) else cur_pm end
+        let root_g: Utf8<0, 256> = uf_find(pm0, r.group)
+        let pm1: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = if !pm0.has(r.fingerprint) then map_put_uf(pm0, r.fingerprint, r.fingerprint) else pm0 end
+        let root_fp: Utf8<0, 256> = uf_find(pm1, r.fingerprint)
+        let pm2: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = map_put_uf(pm1, root_fp, root_g)
+        let na: UInt64 = r.also_in.len()
+        let pm3: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = repeat max_iters 65 with j: UInt64 = 0u64, p_in: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = pm2
+            let cur_j: UInt64 = j
+            let cur_pin: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = p_in
+            if cur_j >= na then
+                break cur_pin
+            end
+            let oth: Utf8<0, 256> = r.also_in.get(cur_j).unwrap_or("")
+            let p_a: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = if !cur_pin.has(oth) then map_put_uf(cur_pin, oth, oth) else cur_pin end
+            let root_o: Utf8<0, 256> = uf_find(p_a, oth)
+            let p_b: Map<Utf8<0, 256>, Utf8<0, 256>, 16384> = map_put_uf(p_a, root_o, root_g)
+            continue(cur_j + 1u64, p_b)
+        end
+        continue(cur_i + 1u64, pm3)
+    end
+
+    # Resolve groups, validate labels, tally per-group and global counts
+    let init_res: Seq<Utf8<0, 256>, 0, 4096> = []
+    let init_lbls: Seq<Int64, 0, 4096> = []
+    let init_gidx: Map<Utf8<0, 256>, Int64, 4096> = map_new<Utf8<0, 256>, Int64, 4096>()
+    let init_glist: Seq<Utf8<0, 256>, 0, 4096> = []
+    let init_gc0: Map<Int64, F64, 4096> = map_new<Int64, F64, 4096>()
+    let init_gc1: Map<Int64, F64, 4096> = map_new<Int64, F64, 4096>()
+    let init_gc2: Map<Int64, F64, 4096> = map_new<Int64, F64, 4096>()
+    let init_gcnt: Map<Int64, F64, 4096> = map_new<Int64, F64, 4096>()
+
+    let prep: (Bool, Utf8<0, 128>, Seq<Utf8<0, 256>, 0, 4096>, Seq<Int64, 0, 4096>, Seq<Utf8<0, 256>, 0, 4096>, Map<Utf8<0, 256>, Int64, 4096>, Map<Int64, F64, 4096>, Map<Int64, F64, 4096>, Map<Int64, F64, 4096>, Map<Int64, F64, 4096>, F64, F64, F64) = repeat max_iters 4097 with i: UInt64 = 0u64, res: Seq<Utf8<0, 256>, 0, 4096> = init_res, lbls: Seq<Int64, 0, 4096> = init_lbls, glist: Seq<Utf8<0, 256>, 0, 4096> = init_glist, gidx: Map<Utf8<0, 256>, Int64, 4096> = init_gidx, gc0: Map<Int64, F64, 4096> = init_gc0, gc1: Map<Int64, F64, 4096> = init_gc1, gc2: Map<Int64, F64, 4096> = init_gc2, gcnt: Map<Int64, F64, 4096> = init_gcnt, t0: F64 = 0.0, t1: F64 = 0.0, t2: F64 = 0.0
+        let cur_i: UInt64 = i
+        let cur_res: Seq<Utf8<0, 256>, 0, 4096> = res
+        let cur_lbls: Seq<Int64, 0, 4096> = lbls
+        let cur_glist: Seq<Utf8<0, 256>, 0, 4096> = glist
+        let cur_gidx: Map<Utf8<0, 256>, Int64, 4096> = gidx
+        let cur_gc0: Map<Int64, F64, 4096> = gc0
+        let cur_gc1: Map<Int64, F64, 4096> = gc1
+        let cur_gc2: Map<Int64, F64, 4096> = gc2
+        let cur_gcnt: Map<Int64, F64, 4096> = gcnt
+        let cur_t0: F64 = t0
+        let cur_t1: F64 = t1
+        let cur_t2: F64 = t2
+        if cur_i >= n then
+            break (true, "", cur_res, cur_lbls, cur_glist, cur_gidx, cur_gc0, cur_gc1, cur_gc2, cur_gcnt, cur_t0, cur_t1, cur_t2)
+        end
+        let r: SplitEpisodeIn = rows.get(cur_i).unwrap_or(SplitEpisodeIn { group: "", fingerprint: "", label: "", also_in: [] })
+        let lc: Int64 = label_code(r.label)
+        if lc < 0i64 then
+            break (false, "unexpected label", cur_res, cur_lbls, cur_glist, cur_gidx, cur_gc0, cur_gc1, cur_gc2, cur_gcnt, cur_t0, cur_t1, cur_t2)
+        end
+        let g: Utf8<0, 256> = uf_find(par_map, r.group)
+        let next_res: Seq<Utf8<0, 256>, 0, 4096> = append_s256_4096(cur_res, g)
+        let next_lbls: Seq<Int64, 0, 4096> = append_i64_4096(cur_lbls, lc)
+        let gid: Int64 = if cur_gidx.has(g) then cur_gidx.get(g).unwrap_or(0i64) else (cur_glist.len() as Int64) end
+        let next_glist: Seq<Utf8<0, 256>, 0, 4096> = if cur_gidx.has(g) then cur_glist else append_s256_4096(cur_glist, g) end
+        let next_gidx: Map<Utf8<0, 256>, Int64, 4096> = if cur_gidx.has(g) then cur_gidx else map_put_str_i64(cur_gidx, g, gid) end
+        let next_gcnt: Map<Int64, F64, 4096> = map_put_f64_i64(cur_gcnt, gid, cur_gcnt.get(gid).unwrap_or(0.0) + 1.0)
+        let next_gc0: Map<Int64, F64, 4096> = if lc == 0i64 then map_put_f64_i64(cur_gc0, gid, cur_gc0.get(gid).unwrap_or(0.0) + 1.0) else cur_gc0 end
+        let next_gc1: Map<Int64, F64, 4096> = if lc == 1i64 then map_put_f64_i64(cur_gc1, gid, cur_gc1.get(gid).unwrap_or(0.0) + 1.0) else cur_gc1 end
+        let next_gc2: Map<Int64, F64, 4096> = if lc == 2i64 then map_put_f64_i64(cur_gc2, gid, cur_gc2.get(gid).unwrap_or(0.0) + 1.0) else cur_gc2 end
+        let next_t0: F64 = if lc == 0i64 then cur_t0 + 1.0 else cur_t0 end
+        let next_t1: F64 = if lc == 1i64 then cur_t1 + 1.0 else cur_t1 end
+        let next_t2: F64 = if lc == 2i64 then cur_t2 + 1.0 else cur_t2 end
+        continue(cur_i + 1u64, next_res, next_lbls, next_glist, next_gidx, next_gc0, next_gc1, next_gc2, next_gcnt, next_t0, next_t1, next_t2)
+    end
+    if !prep.0 then
+        return SplitResult { ok: false, message: prep.1, bin0: [], bin1: [], bin2: [], resolved: [] }
+    end
+
+    let resolved: Seq<Utf8<0, 256>, 0, 4096> = prep.2
+    let lbls: Seq<Int64, 0, 4096> = prep.3
+    let glist: Seq<Utf8<0, 256>, 0, 4096> = prep.4
+    let gc0: Map<Int64, F64, 4096> = prep.6
+    let gc1: Map<Int64, F64, 4096> = prep.7
+    let gc2: Map<Int64, F64, 4096> = prep.8
+    let gcnt: Map<Int64, F64, 4096> = prep.9
+    let t0: F64 = prep.10
+    let t1: F64 = prep.11
+    let t2: F64 = prep.12
+
+    let ng: UInt64 = glist.len()
+    let init_items: Seq<GroupOrderItem, 0, 4096> = []
+    let items_unsorted: Seq<GroupOrderItem, 0, 4096> = repeat max_iters 4097 with gi: UInt64 = 0u64, acc: Seq<GroupOrderItem, 0, 4096> = init_items
+        let cur_gi: UInt64 = gi
+        let cur_acc: Seq<GroupOrderItem, 0, 4096> = acc
+        if cur_gi >= ng then
+            break cur_acc
+        end
+        let gid: Int64 = (cur_gi as Int64)
+        let gname: Utf8<0, 256> = glist.get(cur_gi).unwrap_or("")
+        let cnt_f: F64 = gcnt.get(gid).unwrap_or(0.0)
+        let it: GroupOrderItem = GroupOrderItem {
+            name: gname,
+            count: (cnt_f as UInt64),
+            c0: gc0.get(gid).unwrap_or(0.0),
+            c1: gc1.get(gid).unwrap_or(0.0),
+            c2: gc2.get(gid).unwrap_or(0.0)
+        }
+        continue(cur_gi + 1u64, append_gorder_4096(cur_acc, it))
+    end
+    let ordered: Seq<GroupOrderItem, 0, 4096> = items_unsorted.sort(cmp_group_order)
+
+    let tg00: F64 = if 0.60 * t0 < 1.0 then 1.0 else 0.60 * t0 end
+    let tg01: F64 = if 0.60 * t1 < 1.0 then 1.0 else 0.60 * t1 end
+    let tg02: F64 = if 0.60 * t2 < 1.0 then 1.0 else 0.60 * t2 end
+    let tg10: F64 = if 0.20 * t0 < 1.0 then 1.0 else 0.20 * t0 end
+    let tg11: F64 = if 0.20 * t1 < 1.0 then 1.0 else 0.20 * t1 end
+    let tg12: F64 = if 0.20 * t2 < 1.0 then 1.0 else 0.20 * t2 end
+    let tg20: F64 = tg10
+    let tg21: F64 = tg11
+    let tg22: F64 = tg12
+
+    let init_gbin: Map<Utf8<0, 256>, Int64, 4096> = map_new<Utf8<0, 256>, Int64, 4096>()
+    let gbin: Map<Utf8<0, 256>, Int64, 4096> = repeat max_iters 4097 with gi: UInt64 = 0u64, gb: Map<Utf8<0, 256>, Int64, 4096> = init_gbin, u00: F64 = 0.0, u01: F64 = 0.0, u02: F64 = 0.0, u10: F64 = 0.0, u11: F64 = 0.0, u12: F64 = 0.0, u20: F64 = 0.0, u21: F64 = 0.0, u22: F64 = 0.0
+        let cur_gi: UInt64 = gi
+        let cur_gb: Map<Utf8<0, 256>, Int64, 4096> = gb
+        let cu00: F64 = u00
+        let cu01: F64 = u01
+        let cu02: F64 = u02
+        let cu10: F64 = u10
+        let cu11: F64 = u11
+        let cu12: F64 = u12
+        let cu20: F64 = u20
+        let cu21: F64 = u21
+        let cu22: F64 = u22
+        if cur_gi >= ng then
+            break cur_gb
+        end
+        let it: GroupOrderItem = ordered.get(cur_gi).unwrap_or(GroupOrderItem { name: "", count: 0u64, c0: 0.0, c1: 0.0, c2: 0.0 })
+        let a00: F64 = cu00 + it.c0 - tg00
+        let b00: F64 = cu00 - tg00
+        let a01: F64 = cu01 + it.c1 - tg01
+        let b01: F64 = cu01 - tg01
+        let a02: F64 = cu02 + it.c2 - tg02
+        let b02: F64 = cu02 - tg02
+        let d0: F64 = (a00 * a00 - b00 * b00) / tg00 + (a01 * a01 - b01 * b01) / tg01 + (a02 * a02 - b02 * b02) / tg02
+
+        let a10: F64 = cu10 + it.c0 - tg10
+        let b10: F64 = cu10 - tg10
+        let a11: F64 = cu11 + it.c1 - tg11
+        let b11: F64 = cu11 - tg11
+        let a12: F64 = cu12 + it.c2 - tg12
+        let b12: F64 = cu12 - tg12
+        let d1: F64 = (a10 * a10 - b10 * b10) / tg10 + (a11 * a11 - b11 * b11) / tg11 + (a12 * a12 - b12 * b12) / tg12
+
+        let a20: F64 = cu20 + it.c0 - tg20
+        let b20: F64 = cu20 - tg20
+        let a21: F64 = cu21 + it.c1 - tg21
+        let b21: F64 = cu21 - tg21
+        let a22: F64 = cu22 + it.c2 - tg22
+        let b22: F64 = cu22 - tg22
+        let d2: F64 = (a20 * a20 - b20 * b20) / tg20 + (a21 * a21 - b21 * b21) / tg21 + (a22 * a22 - b22 * b22) / tg22
+
+        let best: Int64 = if d1 < d0 && d1 <= d2 then 1i64 else if d2 < d0 && d2 < d1 then 2i64 else 0i64 end end
+        let next_gb: Map<Utf8<0, 256>, Int64, 4096> = map_put_str_i64(cur_gb, it.name, best)
+        let nu00: F64 = if best == 0i64 then cu00 + it.c0 else cu00 end
+        let nu01: F64 = if best == 0i64 then cu01 + it.c1 else cu01 end
+        let nu02: F64 = if best == 0i64 then cu02 + it.c2 else cu02 end
+        let nu10: F64 = if best == 1i64 then cu10 + it.c0 else cu10 end
+        let nu11: F64 = if best == 1i64 then cu11 + it.c1 else cu11 end
+        let nu12: F64 = if best == 1i64 then cu12 + it.c2 else cu12 end
+        let nu20: F64 = if best == 2i64 then cu20 + it.c0 else cu20 end
+        let nu21: F64 = if best == 2i64 then cu21 + it.c1 else cu21 end
+        let nu22: F64 = if best == 2i64 then cu22 + it.c2 else cu22 end
+        continue(cur_gi + 1u64, next_gb, nu00, nu01, nu02, nu10, nu11, nu12, nu20, nu21, nu22)
+    end
+
+    # Assign row indices in group order (preserving exact original order: iterate ordered groups, then rows in group)
+    let init_b0: Seq<Int64, 0, 4096> = []
+    let init_b1: Seq<Int64, 0, 4096> = []
+    let init_b2: Seq<Int64, 0, 4096> = []
+    let bins: (Seq<Int64, 0, 4096>, Seq<Int64, 0, 4096>, Seq<Int64, 0, 4096>, Bool, Bool, Bool, Bool, Bool, Bool) = repeat max_iters 4097 with gi: UInt64 = 0u64, b0: Seq<Int64, 0, 4096> = init_b0, b1: Seq<Int64, 0, 4096> = init_b1, b2: Seq<Int64, 0, 4096> = init_b2, p0: Bool = false, n0: Bool = false, p1: Bool = false, n1: Bool = false, p2: Bool = false, n2: Bool = false
+        let cur_gi: UInt64 = gi
+        let cb0: Seq<Int64, 0, 4096> = b0
+        let cb1: Seq<Int64, 0, 4096> = b1
+        let cb2: Seq<Int64, 0, 4096> = b2
+        let cp0: Bool = p0
+        let cn0: Bool = n0
+        let cp1: Bool = p1
+        let cn1: Bool = n1
+        let cp2: Bool = p2
+        let cn2: Bool = n2
+        if cur_gi >= ng then
+            break (cb0, cb1, cb2, cp0, cn0, cp1, cn1, cp2, cn2)
+        end
+        let gname: Utf8<0, 256> = ordered.get(cur_gi).unwrap_or(GroupOrderItem { name: "", count: 0u64, c0: 0.0, c1: 0.0, c2: 0.0 }).name
+        let dest: Int64 = gbin.get(gname).unwrap_or(0i64)
+        let inner: (Seq<Int64, 0, 4096>, Seq<Int64, 0, 4096>, Seq<Int64, 0, 4096>, Bool, Bool, Bool, Bool, Bool, Bool) = repeat max_iters 4097 with ri: UInt64 = 0u64, ib0: Seq<Int64, 0, 4096> = cb0, ib1: Seq<Int64, 0, 4096> = cb1, ib2: Seq<Int64, 0, 4096> = cb2, ip0: Bool = cp0, in0: Bool = cn0, ip1: Bool = cp1, in1: Bool = cn1, ip2: Bool = cp2, in2: Bool = cn2
+            let cur_ri: UInt64 = ri
+            let x0: Seq<Int64, 0, 4096> = ib0
+            let x1: Seq<Int64, 0, 4096> = ib1
+            let x2: Seq<Int64, 0, 4096> = ib2
+            let xp0: Bool = ip0
+            let xn0: Bool = in0
+            let xp1: Bool = ip1
+            let xn1: Bool = in1
+            let xp2: Bool = ip2
+            let xn2: Bool = in2
+            if cur_ri >= n then
+                break (x0, x1, x2, xp0, xn0, xp1, xn1, xp2, xn2)
+            end
+            let rg: Utf8<0, 256> = resolved.get(cur_ri).unwrap_or("")
+            if !str_eq(rg, gname) then
+                continue(cur_ri + 1u64, x0, x1, x2, xp0, xn0, xp1, xn1, xp2, xn2)
+            else
+                let lc: Int64 = lbls.get(cur_ri).unwrap_or(0i64)
+                let is_neg: Bool = lc == 0i64
+                let ridx: Int64 = (cur_ri as Int64)
+                if dest == 0i64 then
+                    continue(cur_ri + 1u64, append_i64_4096(x0, ridx), x1, x2, xp0 || !is_neg, xn0 || is_neg, xp1, xn1, xp2, xn2)
+                else
+                    if dest == 1i64 then
+                        continue(cur_ri + 1u64, x0, append_i64_4096(x1, ridx), x2, xp0, xn0, xp1 || !is_neg, xn1 || is_neg, xp2, xn2)
+                    else
+                        continue(cur_ri + 1u64, x0, x1, append_i64_4096(x2, ridx), xp0, xn0, xp1, xn1, xp2 || !is_neg, xn2 || is_neg)
+                    end
+                end
+            end
+        end
+        continue(cur_gi + 1u64, inner.0, inner.1, inner.2, inner.3, inner.4, inner.5, inner.6, inner.7, inner.8)
+    end
+    let ok0: Bool = bins.0.len() > 0u64 && bins.3 && bins.4
+    let ok1: Bool = bins.1.len() > 0u64 && bins.5 && bins.6
+    let ok2: Bool = bins.2.len() > 0u64 && bins.7 && bins.8
+    if !ok0 || !ok1 || !ok2 then
+        return SplitResult { ok: false, message: "insufficient independent groups of each class for a three-way split", bin0: [], bin1: [], bin2: [], resolved: [] }
+    end
+    SplitResult { ok: true, message: "", bin0: bins.0, bin1: bins.1, bin2: bins.2, resolved: resolved }
+end
+
+export pure fn compute_scores(y: Seq<F64, 0, 4096>, p: Seq<F64, 0, 4096>) -> ScoresOut
+    let n: UInt64 = y.len()
+    let init_pos: Seq<F64, 0, 4096> = []
+    let init_neg: Seq<F64, 0, 4096> = []
+    let s1: (F64, Seq<F64, 0, 4096>, Seq<F64, 0, 4096>) = repeat max_iters 4097 with i: UInt64 = 0u64, bs: F64 = 0.0, pos: Seq<F64, 0, 4096> = init_pos, neg: Seq<F64, 0, 4096> = init_neg
+        let cur_i: UInt64 = i
+        let cur_bs: F64 = bs
+        let cur_pos: Seq<F64, 0, 4096> = pos
+        let cur_neg: Seq<F64, 0, 4096> = neg
+        if cur_i >= n then
+            break (cur_bs, cur_pos, cur_neg)
+        end
+        let yi: F64 = y.get(cur_i).unwrap_or(0.0)
+        let pi: F64 = p.get(cur_i).unwrap_or(0.0)
+        let d: F64 = pi - yi
+        let nbs: F64 = cur_bs + d * d
+        if yi == 1.0 then
+            continue(cur_i + 1u64, nbs, append_f64_4096(cur_pos, pi), cur_neg)
+        else
+            continue(cur_i + 1u64, nbs, cur_pos, append_f64_4096(cur_neg, pi))
+        end
+    end
+    let brier: F64 = s1.0 / (n as F64)
+    let pos: Seq<F64, 0, 4096> = s1.1
+    let neg: Seq<F64, 0, 4096> = s1.2
+    let np: UInt64 = pos.len()
+    let nn: UInt64 = neg.len()
+    let wins: F64 = repeat max_iters 4097 with i: UInt64 = 0u64, w: F64 = 0.0
+        let cur_i: UInt64 = i
+        let cur_w: F64 = w
+        if cur_i >= np then
+            break cur_w
+        end
+        let q: F64 = pos.get(cur_i).unwrap_or(0.0)
+        let w2: F64 = repeat max_iters 4097 with j: UInt64 = 0u64, iw: F64 = cur_w
+            let cur_j: UInt64 = j
+            let cur_iw: F64 = iw
+            if cur_j >= nn then
+                break cur_iw
+            end
+            let r: F64 = neg.get(cur_j).unwrap_or(0.0)
+            let add: F64 = if r < q then 1.0 else if r == q then 0.5 else 0.0 end end
+            continue(cur_j + 1u64, cur_iw + add)
+        end
+        continue(cur_i + 1u64, w2)
+    end
+    let auroc: F64 = wins / ((np * nn) as F64)
+
+    # Sort p descending and deduplicate consecutive equal thresholds
+    let sorted_p: Seq<F64, 0, 4096> = p.sort(cmp_f64_desc)
+    let ap_res: (F64, F64, F64) = repeat max_iters 4097 with i: UInt64 = 0u64, tp: F64 = 0.0, fp: F64 = 0.0, ap: F64 = 0.0
+        let cur_i: UInt64 = i
+        let cur_tp: F64 = tp
+        let cur_fp: F64 = fp
+        let cur_ap: F64 = ap
+        if cur_i >= n then
+            break (cur_tp, cur_fp, cur_ap)
+        end
+        let q: F64 = sorted_p.get(cur_i).unwrap_or(0.0)
+        let dup: Bool = if cur_i > 0u64 then sorted_p.get(cur_i - 1u64).unwrap_or(0.0) == q else false end
+        if dup then
+            continue(cur_i + 1u64, cur_tp, cur_fp, cur_ap)
+        else
+            let cnts: (F64, F64) = repeat max_iters 4097 with j: UInt64 = 0u64, hit: F64 = 0.0, tot: F64 = 0.0
+                let cur_j: UInt64 = j
+                let cur_hit: F64 = hit
+                let cur_tot: F64 = tot
+                if cur_j >= n then
+                    break (cur_hit, cur_tot)
+                end
+                let pj: F64 = p.get(cur_j).unwrap_or(0.0)
+                if pj == q then
+                    let yj: F64 = y.get(cur_j).unwrap_or(0.0)
+                    continue(cur_j + 1u64, cur_hit + yj, cur_tot + 1.0)
+                else
+                    continue(cur_j + 1u64, cur_hit, cur_tot)
+                end
+            end
+            let ntp: F64 = cur_tp + cnts.0
+            let nfp: F64 = cur_fp + (cnts.1 - cnts.0)
+            let nap: F64 = cur_ap + cnts.0 * ntp / (ntp + nfp)
+            continue(cur_i + 1u64, ntp, nfp, nap)
+        end
+    end
+    ScoresOut {
+        brier: brier,
+        auroc: auroc,
+        average_precision: ap_res.2 / (np as F64)
+    }
+end
+
+export pure fn mean_brier_indexed(y: Seq<F64, 0, 4096>, pred: Seq<F64, 0, 4096>, idxs: Seq<Int64, 0, 4096>) -> F64
+    let m: UInt64 = idxs.len()
+    if m == 0u64 then
+        return 0.0
+    end
+    let sum: F64 = repeat max_iters 4097 with i: UInt64 = 0u64, acc: F64 = 0.0
+        let cur_i: UInt64 = i
+        let cur_acc: F64 = acc
+        if cur_i >= m then
+            break cur_acc
+        end
+        let idx: UInt64 = (idxs.get(cur_i).unwrap_or(0i64) as UInt64)
+        let d: F64 = pred.get(idx).unwrap_or(0.0) - y.get(idx).unwrap_or(0.0)
+        continue(cur_i + 1u64, cur_acc + d * d)
+    end
+    sum / (m as F64)
+end
+
+export pure fn quantile_linear(sorted: Seq<F64, 0, 4096>, q: F64) -> F64
+    let n: UInt64 = sorted.len()
+    if n == 0u64 then
+        return 0.0
+    end
+    if n == 1u64 then
+        return sorted.get(0u64).unwrap_or(0.0)
+    end
+    let pos: F64 = q * ((n - 1u64) as F64)
+    let lo_i: Int64 = (pos as Int64)
+    let lo_f: F64 = (lo_i as F64)
+    let lo: UInt64 = if lo_f > pos then ((lo_i - 1i64) as UInt64) else (lo_i as UInt64) end
+    let lo_fl: F64 = (lo as F64)
+    let hi: UInt64 = if lo_fl < pos && lo + 1u64 < n then lo + 1u64 else lo end
+    let frac: F64 = pos - lo_fl
+    sorted.get(lo).unwrap_or(0.0) * (1.0 - frac) + sorted.get(hi).unwrap_or(0.0) * frac
+end
+
+export pure fn compute_group_deltas(y: Seq<F64, 0, 4096>, pred: Seq<F64, 0, 4096>, baseline: Seq<F64, 0, 4096>, group_ids: Seq<Utf8<0, 256>, 0, 4096>) -> GroupDeltasOut
+    let n: UInt64 = y.len()
+    let init_gidx: Map<Utf8<0, 256>, Int64, 4096> = map_new<Utf8<0, 256>, Int64, 4096>()
+    let init_sums: Map<Int64, F64, 4096> = map_new<Int64, F64, 4096>()
+    let init_cnts: Map<Int64, F64, 4096> = map_new<Int64, F64, 4096>()
+    let agg: (F64, Int64, Map<Int64, F64, 4096>, Map<Int64, F64, 4096>) = repeat max_iters 4097 with i: UInt64 = 0u64, md: F64 = 0.0, ng: Int64 = 0i64, gidx: Map<Utf8<0, 256>, Int64, 4096> = init_gidx, sums: Map<Int64, F64, 4096> = init_sums, cnts: Map<Int64, F64, 4096> = init_cnts
+        let cur_i: UInt64 = i
+        let cur_md: F64 = md
+        let cur_ng: Int64 = ng
+        let cur_gidx: Map<Utf8<0, 256>, Int64, 4096> = gidx
+        let cur_sums: Map<Int64, F64, 4096> = sums
+        let cur_cnts: Map<Int64, F64, 4096> = cnts
+        if cur_i >= n then
+            break (cur_md, cur_ng, cur_sums, cur_cnts)
+        end
+        let yi: F64 = y.get(cur_i).unwrap_or(0.0)
+        let db: F64 = baseline.get(cur_i).unwrap_or(0.0) - yi
+        let dp: F64 = pred.get(cur_i).unwrap_or(0.0) - yi
+        let delta: F64 = db * db - dp * dp
+        let g: Utf8<0, 256> = group_ids.get(cur_i).unwrap_or("")
+        let exists: Bool = cur_gidx.has(g)
+        let gid: Int64 = if exists then cur_gidx.get(g).unwrap_or(0i64) else cur_ng end
+        let next_ng: Int64 = if exists then cur_ng else cur_ng + 1i64 end
+        let next_gidx: Map<Utf8<0, 256>, Int64, 4096> = if exists then cur_gidx else map_put_str_i64(cur_gidx, g, gid) end
+        let next_sums: Map<Int64, F64, 4096> = map_put_f64_i64(cur_sums, gid, cur_sums.get(gid).unwrap_or(0.0) + delta)
+        let next_cnts: Map<Int64, F64, 4096> = map_put_f64_i64(cur_cnts, gid, cur_cnts.get(gid).unwrap_or(0.0) + 1.0)
+        continue(cur_i + 1u64, cur_md + delta, next_ng, next_gidx, next_sums, next_cnts)
+    end
+    let m: UInt64 = (agg.1 as UInt64)
+    let init_sseq: Seq<F64, 0, 4096> = []
+    let init_cseq: Seq<F64, 0, 4096> = []
+    let vecs: (Seq<F64, 0, 4096>, Seq<F64, 0, 4096>) = repeat max_iters 4097 with k: UInt64 = 0u64, ss: Seq<F64, 0, 4096> = init_sseq, cs: Seq<F64, 0, 4096> = init_cseq
+        let cur_k: UInt64 = k
+        let cur_ss: Seq<F64, 0, 4096> = ss
+        let cur_cs: Seq<F64, 0, 4096> = cs
+        if cur_k >= m then
+            break (cur_ss, cur_cs)
+        end
+        let ki: Int64 = (cur_k as Int64)
+        continue(cur_k + 1u64, append_f64_4096(cur_ss, agg.2.get(ki).unwrap_or(0.0)), append_f64_4096(cur_cs, agg.3.get(ki).unwrap_or(0.0)))
+    end
+    GroupDeltasOut {
+        mean_delta: agg.0 / (n as F64),
+        group_sums: vecs.0,
+        group_counts: vecs.1
+    }
+end
+
+export pure fn float_close(a: F64, b: F64) -> Bool
+    if is_nan(a) || is_nan(b) || is_inf(a) || is_inf(b) then
+        return false
+    end
+    let diff: F64 = abs(a - b)
+    let aa: F64 = abs(a)
+    let ab: F64 = abs(b)
+    let max_ab: F64 = if aa > ab then aa else ab end
+    let rel: F64 = 0.00001 * max_ab
+    let tol: F64 = if rel > 0.000001 then rel else 0.000001 end
+    diff <= tol
+end
+
+export pure fn scores_close(a: ScoresOut, b: ScoresOut) -> Bool
+    float_close(a.brier, b.brier) && float_close(a.auroc, b.auroc) && float_close(a.average_precision, b.average_precision)
+end
+
+export pure fn validate_selection_weights(values: Seq<F64, 0, 128>) -> Bool
+    if values.len() != 65u64 then
+        return false
+    end
+    repeat max_iters 66 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= 65u64 then
+            break true
+        end
+        let v: F64 = values.get(cur_i).unwrap_or(0.0)
+        if is_nan(v) || is_inf(v) || abs(v) > 3.4e38 then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn pick_best_slate(logits: Seq<F64, 0, 1024>) -> Int64
+    let n: UInt64 = logits.len()
+    if n == 0u64 then
+        return -1i64
+    end
+    let res: (Bool, Int64, F64) = repeat max_iters 1025 with j: UInt64 = 0u64, ok: Bool = true, best_idx: Int64 = 0i64, best_val: F64 = 0.0
+        let cur_j: UInt64 = j
+        let cur_ok: Bool = ok
+        let cur_idx: Int64 = best_idx
+        let cur_val: F64 = best_val
+        if cur_j >= n then
+            break (cur_ok, cur_idx, cur_val)
+        end
+        let z: F64 = logits.get(cur_j).unwrap_or(0.0)
+        if is_nan(z) || is_inf(z) then
+            break (false, -2i64, 0.0)
+        end
+        if cur_j == 0u64 || z > cur_val then
+            continue(cur_j + 1u64, cur_ok, (cur_j as Int64), z)
+        else
+            continue(cur_j + 1u64, cur_ok, cur_idx, cur_val)
+        end
+    end
+    if !res.0 then -2i64 else res.1 end
+end
+
+export pure fn scale_selection_features(hour: Int64, minute: Int64, second: Int64, offset_sec: Int64) -> (F64, F64)
+    let sec: F64 = ((3600i64 * hour + 60i64 * minute + second) as F64)
+    (sec / 43200.0 - 1.0, (offset_sec as F64) / 43200.0)
+end
+
+# ---------------------------------------------------------------------------
+# Pilot: FindCitations, LinkEpisodeMentions, Exclusion, RepoAlias, CommitHeader
+# ---------------------------------------------------------------------------
+
+pure fn is_word_b(b: UInt8) -> Bool
+    (b >= 97u8 && b <= 122u8) || (b >= 65u8 && b <= 90u8) || (b >= 48u8 && b <= 57u8) || b == 95u8
+end
+
+pure fn is_hex_b(b: UInt8) -> Bool
+    (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 102u8) || (b >= 65u8 && b <= 70u8)
+end
+
+pure fn is_lower_hex_b(b: UInt8) -> Bool
+    (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 102u8)
+end
+
+pure fn is_digit_b(b: UInt8) -> Bool
+    b >= 48u8 && b <= 57u8
+end
+
+export pure fn find_citations(text: Utf8<0, 65536>) -> Seq<Utf8<0, 64>, 0, 256>
+    let n: UInt64 = text.byte_len()
+    let init_seen: Set<Utf8<0, 64>, 256> = set_new<Utf8<0, 64>, 256>()
+    let init_out: Seq<Utf8<0, 64>, 0, 256> = []
+    let found: Seq<Utf8<0, 64>, 0, 256> = repeat max_iters 65537 with i: UInt64 = 0u64, seen: Set<Utf8<0, 64>, 256> = init_seen, out: Seq<Utf8<0, 64>, 0, 256> = init_out
+        let cur_i: UInt64 = i
+        let cur_seen: Set<Utf8<0, 64>, 256> = seen
+        let cur_out: Seq<Utf8<0, 64>, 0, 256> = out
+        if cur_i >= n then
+            break cur_out
+        end
+        if !is_word_b(text.byte_at(cur_i).unwrap_or(0u8)) then
+            continue(cur_i + 1u64, cur_seen, cur_out)
+        else
+            let run: (UInt64, Bool) = repeat max_iters 65537 with j: UInt64 = cur_i, all_hex: Bool = true
+                let cur_j: UInt64 = j
+                let cur_hex: Bool = all_hex
+                if cur_j >= n then
+                    break (cur_j, cur_hex)
+                end
+                let bj: UInt8 = text.byte_at(cur_j).unwrap_or(0u8)
+                if !is_word_b(bj) then
+                    break (cur_j, cur_hex)
+                end
+                continue(cur_j + 1u64, cur_hex && is_hex_b(bj))
+            end
+            let end_j: UInt64 = run.0
+            let length: UInt64 = end_j - cur_i
+            if run.1 && ((length >= 7u64 && length <= 40u64) || length == 64u64) then
+                let tok: Utf8<0, 64> = slice_u64_to_64(text, cur_i, end_j)
+                if !cur_seen.has(tok) then
+                    continue(end_j, set_add_s64_256(cur_seen, tok), append_s64_256(cur_out, tok))
+                else
+                    continue(end_j, cur_seen, cur_out)
+                end
+            else
+                continue(end_j, cur_seen, cur_out)
+            end
+        end
+    end
+    found.sort(cmp_str_64)
+end
+
+export pure fn find_citations_window(text: Utf8<0, 4096>) -> Seq<Utf8<0, 64>, 0, 512>
+    let n: UInt64 = text.byte_len()
+    let init_seen: Set<Utf8<0, 64>, 512> = set_new<Utf8<0, 64>, 512>()
+    let init_out: Seq<Utf8<0, 64>, 0, 512> = []
+    let found: Seq<Utf8<0, 64>, 0, 512> = repeat max_iters 4097 with i: UInt64 = 0u64, seen: Set<Utf8<0, 64>, 512> = init_seen, out: Seq<Utf8<0, 64>, 0, 512> = init_out
+        let cur_i: UInt64 = i
+        let cur_seen: Set<Utf8<0, 64>, 512> = seen
+        let cur_out: Seq<Utf8<0, 64>, 0, 512> = out
+        if cur_i >= n then
+            break cur_out
+        end
+        if !is_word_b(text.byte_at(cur_i).unwrap_or(0u8)) then
+            continue(cur_i + 1u64, cur_seen, cur_out)
+        else
+            let run: (UInt64, Bool) = repeat max_iters 4097 with j: UInt64 = cur_i, all_hex: Bool = true
+                let cur_j: UInt64 = j
+                let cur_hex: Bool = all_hex
+                if cur_j >= n then
+                    break (cur_j, cur_hex)
+                end
+                let bj: UInt8 = text.byte_at(cur_j).unwrap_or(0u8)
+                if !is_word_b(bj) then
+                    break (cur_j, cur_hex)
+                end
+                continue(cur_j + 1u64, cur_hex && is_hex_b(bj))
+            end
+            let end_j: UInt64 = run.0
+            let length: UInt64 = end_j - cur_i
+            if run.1 && ((length >= 7u64 && length <= 40u64) || length == 64u64) then
+                let tok: Utf8<0, 64> = slice_u64_to_64(text, cur_i, end_j)
+                if !cur_seen.has(tok) then
+                    continue(end_j, set_add_s64_512(cur_seen, tok), append_s64_512(cur_out, tok))
+                else
+                    continue(end_j, cur_seen, cur_out)
+                end
+            else
+                continue(end_j, cur_seen, cur_out)
+            end
+        end
+    end
+    found.sort(cmp_str_64)
+end
+
+pure fn concat_64(a: Utf8<0, 64>, b: Utf8<0, 64>) -> Utf8<0, 64>
+    let r: Result<Utf8<0, 64>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+pure fn lower_alpha_ch(b: UInt8) -> Utf8<0, 4>
+    if b < 65u8 || b > 90u8 then
+        return ""
+    end
+    let idx: UInt64 = (b - 65u8) as UInt64
+    let alpha: Utf8<0, 32> = "abcdefghijklmnopqrstuvwxyz"
+    let r: Result<Utf8<0, 4>, Unit> = alpha.byte_slice(idx, idx + 1u64)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn ascii_lower_64(s: Utf8<0, 64>) -> Utf8<0, 64>
+    let n: UInt64 = s.byte_len()
+    let res: (Utf8<0, 64>, UInt64) = repeat max_iters 65 with i: UInt64 = 0u64, rs: UInt64 = 0u64, acc: Utf8<0, 64> = ""
+        let cur_i: UInt64 = i
+        let cur_rs: UInt64 = rs
+        let cur_acc: Utf8<0, 64> = acc
+        if cur_i >= n then
+            break (cur_acc, cur_rs)
+        end
+        let b: UInt8 = s.byte_at(cur_i).unwrap_or(0u8)
+        if b >= 65u8 && b <= 90u8 then
+            let seg: Utf8<0, 64> = if cur_i > cur_rs then slice_u64_to_64(s, cur_rs, cur_i) else "" end
+            let ch64: Utf8<0, 64> = lower_alpha_ch(b)
+            continue(cur_i + 1u64, cur_i + 1u64, concat_64(concat_64(cur_acc, seg), ch64))
+        else
+            continue(cur_i + 1u64, cur_rs, cur_acc)
+        end
+    end
+    if n > res.1 then
+        concat_64(res.0, slice_u64_to_64(s, res.1, n))
+    else
+        res.0
+    end
+end
+
+export pure fn scan_episode_mentions_chunk(
+    mentions: Seq<Utf8<0, 64>, 0, 256>,
+    commit_ids: Seq<Utf8<0, 64>, 0, 4096>,
+    prev_counts: Seq<UInt64, 0, 256>,
+    prev_hits: Seq<Utf8<0, 64>, 0, 256>
+) -> MentionScanOut
+    let nm: UInt64 = mentions.len()
+    let nc: UInt64 = commit_ids.len()
+    let init_c: Seq<UInt64, 0, 256> = []
+    let init_h: Seq<Utf8<0, 64>, 0, 256> = []
+    let res: (Seq<UInt64, 0, 256>, Seq<Utf8<0, 64>, 0, 256>) = repeat max_iters 257 with i: UInt64 = 0u64, out_c: Seq<UInt64, 0, 256> = init_c, out_h: Seq<Utf8<0, 64>, 0, 256> = init_h
+        let cur_i: UInt64 = i
+        let cc: Seq<UInt64, 0, 256> = out_c
+        let ch: Seq<Utf8<0, 64>, 0, 256> = out_h
+        if cur_i >= nm then
+            break (cc, ch)
+        end
+        let pc: UInt64 = prev_counts.get(cur_i).unwrap_or(0u64)
+        let ph: Utf8<0, 64> = prev_hits.get(cur_i).unwrap_or("")
+        let mlow: Utf8<0, 64> = ascii_lower_64(mentions.get(cur_i).unwrap_or(""))
+        if mlow.byte_len() < 7u64 || pc > 1u64 then
+            continue(cur_i + 1u64, append_u64_256(cc, pc), append_s64_256(ch, ph))
+        else
+            let scan: (UInt64, Utf8<0, 64>) = repeat max_iters 4097 with j: UInt64 = 0u64, cnt: UInt64 = pc, hit: Utf8<0, 64> = ph
+                let cur_j: UInt64 = j
+                let cur_cnt: UInt64 = cnt
+                let cur_hit: Utf8<0, 64> = hit
+                if cur_j >= nc || cur_cnt > 1u64 then
+                    break (cur_cnt, cur_hit)
+                end
+                let oid: Utf8<0, 64> = commit_ids.get(cur_j).unwrap_or("")
+                if oid.starts_with(mlow) then
+                    continue(cur_j + 1u64, cur_cnt + 1u64, oid)
+                else
+                    continue(cur_j + 1u64, cur_cnt, cur_hit)
+                end
+            end
+            continue(cur_i + 1u64, append_u64_256(cc, scan.0), append_s64_256(ch, scan.1))
+        end
+    end
+    MentionScanOut { counts: res.0, hits: res.1 }
+end
+
+export pure fn finalize_episode_links(counts: Seq<UInt64, 0, 256>, hits: Seq<Utf8<0, 64>, 0, 256>) -> Seq<Utf8<0, 64>, 0, 256>
+    let nm: UInt64 = counts.len()
+    let init_seen: Set<Utf8<0, 64>, 256> = set_new<Utf8<0, 64>, 256>()
+    let init_links: Seq<Utf8<0, 64>, 0, 256> = []
+    let matched: Seq<Utf8<0, 64>, 0, 256> = repeat max_iters 257 with i: UInt64 = 0u64, seen: Set<Utf8<0, 64>, 256> = init_seen, links: Seq<Utf8<0, 64>, 0, 256> = init_links
+        let cur_i: UInt64 = i
+        let cur_seen: Set<Utf8<0, 64>, 256> = seen
+        let cur_links: Seq<Utf8<0, 64>, 0, 256> = links
+        if cur_i >= nm then
+            break cur_links
+        end
+        let c: UInt64 = counts.get(cur_i).unwrap_or(0u64)
+        let h: Utf8<0, 64> = hits.get(cur_i).unwrap_or("")
+        if c == 1u64 && h.byte_len() > 0u64 && !cur_seen.has(h) then
+            continue(cur_i + 1u64, set_add_s64_256(cur_seen, h), append_s64_256(cur_links, h))
+        else
+            continue(cur_i + 1u64, cur_seen, cur_links)
+        end
+    end
+    matched.sort(cmp_str_64)
+end
+
+export pure fn is_excluded_turn_meta(byte_len: UInt64, scalar_len: UInt64, prefix64: Utf8<0, 64>) -> Bool
+    if byte_len == 0u64 || scalar_len > 24000u64 then
+        return true
+    end
+    prefix64.starts_with("<") || prefix64.starts_with("# agents.md") || prefix64.starts_with("[system")
+end
+
+export pure fn text_contains_any_exclude(text: Utf8<0, 98304>, excludes: Seq<Utf8<0, 4096>, 0, 258>) -> Bool
+    let ne: UInt64 = excludes.len()
+    repeat max_iters 259 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= ne then
+            break false
+        end
+        let w: Utf8<0, 4096> = excludes.get(cur_i).unwrap_or("")
+        if w.byte_len() > 0u64 && text.contains(w) then
+            break true
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn valid_repo_alias(name: Utf8<0, 128>) -> Bool
+    let n: UInt64 = name.byte_len()
+    if n < 1u64 || n > 64u64 then
+        return false
+    end
+    repeat max_iters 65 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= n then
+            break true
+        end
+        let b: UInt8 = name.byte_at(cur_i).unwrap_or(0u8)
+        let ok: Bool = is_word_b(b) || b == 46u8 || b == 45u8
+        if !ok then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn parse_commit_header(header: Utf8<0, 65536>) -> CommitHeaderInfo
+    let n: UInt64 = header.byte_len()
+    let init_p: Seq<Utf8<0, 128>, 0, 66> = []
+    let res: (Bool, Bool, Seq<Utf8<0, 128>, 0, 66>) = repeat max_iters 2049 with pos: UInt64 = 0u64, has_sig: Bool = false, has_ssh: Bool = false, parents: Seq<Utf8<0, 128>, 0, 66> = init_p
+        let cur_pos: UInt64 = pos
+        let cur_sig: Bool = has_sig
+        let cur_ssh: Bool = has_ssh
+        let cur_p: Seq<Utf8<0, 128>, 0, 66> = parents
+        if cur_pos >= n then
+            break (cur_sig, cur_ssh, cur_p)
+        end
+        let eol: UInt64 = repeat max_iters 65537 with k: UInt64 = cur_pos
+            let cur_k: UInt64 = k
+            if cur_k >= n || header.byte_at(cur_k).unwrap_or(0u8) == 10u8 then
+                break cur_k
+            end
+            continue(cur_k + 1u64)
+        end
+        let line: Utf8<0, 65536> = slice_u64_to_65536(header, cur_pos, eol)
+        let nsig: Bool = cur_sig || line.starts_with("gpgsig ")
+        let nssh: Bool = cur_ssh || str_eq(line, "gpgsig -----BEGIN SSH SIGNATURE-----")
+        let np: Seq<Utf8<0, 128>, 0, 66> = if line.starts_with("parent ") then
+            append_s128_66(cur_p, slice_u64_to_128(header, cur_pos + 7u64, eol))
+        else
+            cur_p
+        end
+        let next_pos: UInt64 = if eol < n then eol + 1u64 else n end
+        continue(next_pos, nsig, nssh, np)
+    end
+    CommitHeaderInfo { has_sig: res.0, has_ssh_sig: res.1, parents: res.2 }
+end
+
+# ---------------------------------------------------------------------------
+# Sources: KnownSource, ContextPrefix, FileMatching, CursorMarkdown, Antigravity
+# ---------------------------------------------------------------------------
+
+export pure fn is_known_source(s: Utf8<0, 64>) -> Bool
+    str_eq(s, "codex") || str_eq(s, "cursor") || str_eq(s, "cursor_markdown") || str_eq(s, "antigravity") || str_eq(s, "antigravity_artifacts") || str_eq(s, "chatgpt")
+end
+
+pure fn trim_left_ws_65536(s: Utf8<0, 65536>) -> Utf8<0, 65536>
+    let n: UInt64 = s.byte_len()
+    let start: UInt64 = repeat max_iters 65537 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= n then
+            break cur_i
+        end
+        let b: UInt8 = s.byte_at(cur_i).unwrap_or(0u8)
+        if b != 32u8 && b != 9u8 && b != 13u8 && b != 10u8 then
+            break cur_i
+        end
+        continue(cur_i + 1u64)
+    end
+    slice_u64_to_65536(s, start, n)
+end
+
+export pure fn has_context_prefix(s: Utf8<0, 65536>) -> Bool
+    let t: Utf8<0, 65536> = trim_left_ws_65536(s)
+    t.starts_with("<environment_context>") || t.starts_with("<user_instructions>") || t.starts_with("<turn_aborted>") || t.starts_with("<subagent_notification>") || t.starts_with("<permissions") || t.starts_with("<collaboration_mode>") || t.starts_with("<system-reminder>") || t.starts_with("<tool_result") || t.starts_with("# AGENTS.md instructions for ")
+end
+
+export pure fn match_source_file(
+    source: Utf8<0, 64>,
+    root_is_dir: Bool,
+    root_base: Utf8<0, 256>,
+    rel_parts: Seq<Utf8<0, 256>, 0, 67>,
+    base: Utf8<0, 256>,
+    ext: Utf8<0, 64>,
+    stem: Utf8<0, 256>,
+    is_cloud_placeholder: Bool
+) -> Bool
+    let np: UInt64 = rel_parts.len()
+    let hidden_scan: (Bool, Bool, Bool) = repeat max_iters 68 with i: UInt64 = 0u64, skip: Bool = false, has_sub: Bool = false, has_tr: Bool = str_eq(root_base, "agent-transcripts")
+        let cur_i: UInt64 = i
+        let cur_skip: Bool = skip
+        let cur_sub: Bool = has_sub
+        let cur_tr: Bool = has_tr
+        if cur_i >= np then
+            break (cur_skip, cur_sub, cur_tr)
+        end
+        let part: Utf8<0, 256> = rel_parts.get(cur_i).unwrap_or("")
+        let bad_dot: Bool = part.starts_with(".") && !(str_eq(source, "antigravity") && str_eq(part, ".system_generated"))
+        let nsub: Bool = cur_sub || str_eq(part, "subagents")
+        let ntr: Bool = cur_tr || str_eq(part, "agent-transcripts")
+        continue(cur_i + 1u64, cur_skip || bad_dot, nsub, ntr)
+    end
+    if hidden_scan.0 then
+        return false
+    end
+    if str_eq(source, "codex") then
+        return base.starts_with("rollout-") && (base.ends_with(".jsonl") || base.ends_with(".jsonl.zst"))
+    end
+    if str_eq(source, "cursor") then
+        return str_eq(ext, ".jsonl") && !hidden_scan.1 && (!root_is_dir || hidden_scan.2)
+    end
+    if str_eq(source, "cursor_markdown") then
+        return str_eq(ext, ".md") && !is_cloud_placeholder
+    end
+    if str_eq(source, "antigravity") then
+        let ext_ok: Bool = (str_eq(ext, ".json") || str_eq(ext, ".jsonl")) && !base.ends_with(".metadata.json")
+        if !ext_ok then
+            return false
+        end
+        return !root_is_dir || stem.starts_with("conversation") || stem.starts_with("transcript") || stem.starts_with("chat") || stem.starts_with("messages")
+    end
+    if str_eq(source, "antigravity_artifacts") then
+        return base.ends_with(".md.metadata.json") && np <= 2u64
+    end
+    if str_eq(source, "chatgpt") then
+        return str_eq(ext, ".json") && (!root_is_dir || stem.starts_with("conversations"))
+    end
+    false
+end
+
+pure fn find_substr_pos(s: Utf8<0, 65536>, needle: Utf8<0, 64>) -> Int64
+    let ns: UInt64 = s.byte_len()
+    let nn: UInt64 = needle.byte_len()
+    if nn == 0u64 || nn > ns then
+        return -1i64
+    end
+    let lim: UInt64 = ns - nn + 1u64
+    repeat max_iters 65537 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= lim then
+            break -1i64
+        end
+        let seg: Utf8<0, 64> = slice_u64_to_64(s, cur_i, cur_i + nn)
+        if str_eq(seg, needle) then
+            break (cur_i as Int64)
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn classify_antigravity_meta(
+    typ: Utf8<0, 64>,
+    status: Utf8<0, 64>,
+    src_field: Utf8<0, 64>,
+    starts_user_req: Bool,
+    has_close_req: Bool,
+    starts_lt: Bool,
+    has_add_meta: Bool
+) -> (Bool, Utf8<0, 32>, Bool)
+    if !str_eq(status, "DONE") then
+        return (false, "", false)
+    end
+    if str_eq(typ, "USER_INPUT") then
+        if starts_user_req then
+            if !has_close_req then
+                return (false, "", false)
+            end
+            return (true, "user", true)
+        end
+        if starts_lt || has_add_meta then
+            return (false, "", false)
+        end
+        return (true, "user", false)
+    end
+    if str_eq(typ, "PLANNER_RESPONSE") && str_eq(src_field, "MODEL") then
+        return (true, "assistant", false)
+    end
+    (false, "", false)
+end
+
+export pure fn extract_antigravity_record(typ: Utf8<0, 64>, status: Utf8<0, 64>, src_field: Utf8<0, 64>, body: Utf8<0, 65536>) -> AntigravityDecision
+    if !str_eq(status, "DONE") then
+        return AntigravityDecision { keep: false, role: "", body: "" }
+    end
+    if str_eq(typ, "USER_INPUT") then
+        if body.starts_with("<USER_REQUEST>") then
+            let rest: Utf8<0, 65536> = slice_u64_to_65536(body, 14u64, body.byte_len())
+            let end_pos: Int64 = find_substr_pos(rest, "</USER_REQUEST>")
+            if end_pos < 0i64 then
+                return AntigravityDecision { keep: false, role: "", body: "" }
+            end
+            let inner: Utf8<0, 65536> = slice_u64_to_65536(rest, 0u64, (end_pos as UInt64))
+            let ilen: UInt64 = inner.byte_len()
+            let lo: UInt64 = if ilen > 0u64 && inner.byte_at(0u64).unwrap_or(0u8) == 10u8 then 1u64 else 0u64 end
+            let hi: UInt64 = if ilen > lo && inner.byte_at(ilen - 1u64).unwrap_or(0u8) == 10u8 then ilen - 1u64 else ilen end
+            return AntigravityDecision { keep: true, role: "user", body: slice_u64_to_65536(inner, lo, hi) }
+        else
+            if body.starts_with("<") || body.contains("<ADDITIONAL_METADATA>") then
+                return AntigravityDecision { keep: false, role: "", body: "" }
+            end
+            return AntigravityDecision { keep: true, role: "user", body: body }
+        end
+    end
+    if str_eq(typ, "PLANNER_RESPONSE") && str_eq(src_field, "MODEL") then
+        return AntigravityDecision { keep: true, role: "assistant", body: body }
+    end
+    AntigravityDecision { keep: false, role: "", body: "" }
+end
+
+pure fn ascii_lower_ch(lb: UInt8) -> Utf8<0, 4>
+    if lb == 116u8 then
+        return "t"
+    end
+    if lb == 111u8 then
+        return "o"
+    end
+    if lb == 108u8 then
+        return "l"
+    end
+    if lb == 104u8 then
+        return "h"
+    end
+    if lb == 105u8 then
+        return "i"
+    end
+    if lb == 110u8 then
+        return "n"
+    end
+    if lb == 107u8 then
+        return "k"
+    end
+    if lb == 103u8 then
+        return "g"
+    end
+    if lb == 114u8 then
+        return "r"
+    end
+    if lb == 101u8 then
+        return "e"
+    end
+    if lb == 97u8 then
+        return "a"
+    end
+    if lb == 115u8 then
+        return "s"
+    end
+    if lb == 60u8 then
+        return "<"
+    end
+    if lb == 91u8 then
+        return "["
+    end
+    "x"
+end
+
+pure fn ascii_lower_prefix_16(s: Utf8<0, 65536>) -> Utf8<0, 32>
+    let n: UInt64 = s.byte_len()
+    let lim: UInt64 = if n < 16u64 then n else 16u64 end
+    repeat max_iters 17 with i: UInt64 = 0u64, acc: Utf8<0, 32> = ""
+        let cur_i: UInt64 = i
+        let cur_acc: Utf8<0, 32> = acc
+        if cur_i >= lim then
+            break cur_acc
+        end
+        let b: UInt8 = s.byte_at(cur_i).unwrap_or(0u8)
+        let lb: UInt8 = if b >= 65u8 && b <= 90u8 then b + 32u8 else b end
+        let ch: Utf8<0, 4> = ascii_lower_ch(lb)
+        let r: Result<Utf8<0, 32>, Unit> = cur_acc.concat(ch)
+        let nacc: Utf8<0, 32> = match r
+            Ok(v) -> v
+            Err(_) -> cur_acc
+        end
+        continue(cur_i + 1u64, nacc)
+    end
+end
+
+pure fn is_suppressed_md_assistant(body: Utf8<0, 65536>) -> Bool
+    let low: Utf8<0, 32> = ascii_lower_prefix_16(trim_left_ws_65536(body))
+    low.starts_with("tool") || low.starts_with("thinking") || low.starts_with("reasoning") || low.starts_with("<think") || low.starts_with("[tool")
+end
+
+pure fn match_fence_marker(line: Utf8<0, 65536>) -> (Bool, UInt8, UInt64, Bool)
+    let n: UInt64 = line.byte_len()
+    let sp: UInt64 = repeat max_iters 4 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= n || cur_i >= 3u64 || line.byte_at(cur_i).unwrap_or(0u8) != 32u8 then
+            break cur_i
+        end
+        continue(cur_i + 1u64)
+    end
+    if sp >= n then
+        return (false, 0u8, 0u64, false)
+    end
+    let ch: UInt8 = line.byte_at(sp).unwrap_or(0u8)
+    if ch != 96u8 && ch != 126u8 then
+        return (false, 0u8, 0u64, false)
+    end
+    let end_m: UInt64 = repeat max_iters 65537 with j: UInt64 = sp
+        let cur_j: UInt64 = j
+        if cur_j >= n || line.byte_at(cur_j).unwrap_or(0u8) != ch then
+            break cur_j
+        end
+        continue(cur_j + 1u64)
+    end
+    let mlen: UInt64 = end_m - sp
+    if mlen < 3u64 then
+        return (false, 0u8, 0u64, false)
+    end
+    let rest: Utf8<0, 65536> = slice_u64_to_65536(line, end_m, n)
+    (true, ch, mlen, rest.trim().byte_len() == 0u64)
+end
+
+pure fn heading_to_role(line: Utf8<0, 65536>) -> (Bool, Utf8<0, 32>)
+    let n: UInt64 = line.byte_len()
+    let hi: UInt64 = repeat max_iters 65537 with e: UInt64 = n
+        let cur_e: UInt64 = e
+        if cur_e == 0u64 then
+            break cur_e
+        end
+        let b: UInt8 = line.byte_at(cur_e - 1u64).unwrap_or(0u8)
+        if b != 10u8 && b != 13u8 then
+            break cur_e
+        end
+        continue(cur_e - 1u64)
+    end
+    let h: Utf8<0, 65536> = slice_u64_to_65536(line, 0u64, hi)
+    if str_eq(h, "## User") then
+        return (true, "user")
+    end
+    if str_eq(h, "## Assistant") then
+        return (true, "assistant")
+    end
+    if str_eq(h, "## Tool") then
+        return (true, "tool")
+    end
+    if str_eq(h, "## System") then
+        return (true, "system")
+    end
+    if str_eq(h, "## Developer") then
+        return (true, "developer")
+    end
+    if str_eq(h, "## Thinking") then
+        return (true, "thinking")
+    end
+    (false, "")
+end
+
+export pure fn step_cursor_md_line(line: Utf8<0, 65536>, cur_fence_ch: UInt8, cur_fence_len: UInt64) -> CursorMdLineStep
+    let fm: (Bool, UInt8, UInt64, Bool) = match_fence_marker(line)
+    let next_f: (UInt8, UInt64) = if fm.0 then
+        if cur_fence_len == 0u64 then
+            (fm.1, fm.2)
+        else
+            if fm.1 == cur_fence_ch && fm.2 >= cur_fence_len && fm.3 then
+                (0u8, 0u64)
+            else
+                (cur_fence_ch, cur_fence_len)
+            end
+        end
+    else
+        (cur_fence_ch, cur_fence_len)
+    end
+    let hd: (Bool, Utf8<0, 32>) = if next_f.1 == 0u64 then heading_to_role(line) else (false, "") end
+    CursorMdLineStep { next_fence_ch: next_f.0, next_fence_len: next_f.1, is_heading: hd.0, heading_role: hd.1 }
+end
+
+export pure fn should_keep_cursor_md_turn(role: Utf8<0, 32>, body_prefix: Utf8<0, 65536>, body_trimmed_empty: Bool) -> Bool
+    if !str_eq(role, "user") && !str_eq(role, "assistant") then
+        return false
+    end
+    if body_trimmed_empty then
+        return false
+    end
+    if str_eq(role, "assistant") && is_suppressed_md_assistant(body_prefix) then
+        return false
+    end
+    !has_context_prefix(body_prefix)
+end
+
+# ---------------------------------------------------------------------------
+# Matrix: Validation, Observer DAG Projection, Episode Cross-Check, HTML Escape
+# ---------------------------------------------------------------------------
+
+pure fn is_lower_hex_exact(s: Utf8<0, 256>, want: UInt64) -> Bool
+    if s.byte_len() != want then
+        return false
+    end
+    repeat max_iters 257 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= want then
+            break true
+        end
+        if !is_lower_hex_b(s.byte_at(cur_i).unwrap_or(0u8)) then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn valid_sha256_hex(s: Utf8<0, 256>) -> Bool
+    is_lower_hex_exact(s, 64u64)
+end
+
+export pure fn valid_matrix_oid(s: Utf8<0, 256>) -> Bool
+    is_lower_hex_exact(s, 40u64) || is_lower_hex_exact(s, 64u64)
+end
+
+pure fn parse_2d_128(s: Utf8<0, 128>, idx: UInt64) -> Int64
+    let b0: UInt8 = s.byte_at(idx).unwrap_or(0u8)
+    let b1: UInt8 = s.byte_at(idx + 1u64).unwrap_or(0u8)
+    if !is_digit_b(b0) || !is_digit_b(b1) then -1i64 else ((b0 - 48u8) as Int64) * 10i64 + ((b1 - 48u8) as Int64) end
+end
+
+pure fn parse_4d_128(s: Utf8<0, 128>, idx: UInt64) -> Int64
+    let hi: Int64 = parse_2d_128(s, idx)
+    let lo: Int64 = parse_2d_128(s, idx + 2u64)
+    if hi < 0i64 || lo < 0i64 then -1i64 else hi * 100i64 + lo end
+end
+
+pure fn days_in_mo(y: Int64, m: Int64) -> Int64
+    if m == 2i64 then
+        if (y % 4i64 == 0i64 && y % 100i64 != 0i64) || (y % 400i64 == 0i64) then 29i64 else 28i64 end
+    else
+        if m == 4i64 || m == 6i64 || m == 9i64 || m == 11i64 then 30i64 else 31i64 end
+    end
+end
+
+export pure fn parse_matrix_day(ts: Utf8<0, 128>) -> (Bool, Utf8<0, 32>)
+    if ts.byte_len() < 11u64 then
+        return (false, "")
+    end
+    if ts.byte_at(4u64).unwrap_or(0u8) != 45u8 || ts.byte_at(7u64).unwrap_or(0u8) != 45u8 || ts.byte_at(10u64).unwrap_or(0u8) != 84u8 then
+        return (false, "")
+    end
+    let yr: Int64 = parse_4d_128(ts, 0u64)
+    let mo: Int64 = parse_2d_128(ts, 5u64)
+    let dy: Int64 = parse_2d_128(ts, 8u64)
+    if yr < 0i64 || mo < 1i64 || mo > 12i64 || dy < 1i64 || dy > days_in_mo(yr, mo) then
+        return (false, "")
+    end
+    (true, slice_128_to_32(ts, 0u64, 10u64))
+end
+
+export pure fn lookup_matrix_repo(scope_lower: Utf8<0, 128>) -> Utf8<0, 64>
+    if str_eq(scope_lower, "nectere") then
+        return "Nectere"
+    end
+    if str_eq(scope_lower, "nexum") then
+        return "Nexum"
+    end
+    if str_eq(scope_lower, "comlink") then
+        return "Comlink"
+    end
+    if str_eq(scope_lower, "instantia") then
+        return "Instantia"
+    end
+    ""
+end
+
+export pure fn lookup_matrix_source(src: Utf8<0, 64>) -> Utf8<0, 64>
+    if str_eq(src, "codex") then
+        return "Codex"
+    end
+    if str_eq(src, "cursor") then
+        return "Cursor"
+    end
+    if str_eq(src, "cursor_markdown") then
+        return "Cursor Markdown"
+    end
+    if str_eq(src, "antigravity") then
+        return "Antigravity"
+    end
+    if str_eq(src, "chatgpt") then
+        return "ChatGPT"
+    end
+    ""
+end
+
+export pure fn is_valid_matrix_token(tok: Utf8<0, 64>) -> Bool
+    vocab_idx(tok) >= 0i64
+end
+
+export pure fn validate_matrix_observer_rows(rows: Seq<MatrixObserverIn, 0, 8192>, has_expected_nodes: Bool, expected_nodes: Int64) -> MatrixObserverResult
+    let n: UInt64 = rows.len()
+    if has_expected_nodes && (n as Int64) != expected_nodes then
+        return MatrixObserverResult { ok: false, commits: [], decisions: [] }
+    end
+    let init_known: Set<Utf8<0, 256>, 16384> = set_new<Utf8<0, 256>, 16384>()
+    let init_dec_ids: Set<Utf8<0, 256>, 8192> = set_new<Utf8<0, 256>, 8192>()
+    let init_commits: Seq<MatrixCommitOut, 0, 4096> = []
+    let init_decs: Seq<MatrixDecisionOut, 0, 8192> = []
+    let res: (Bool, Seq<MatrixCommitOut, 0, 4096>, Seq<MatrixDecisionOut, 0, 8192>) = repeat max_iters 8193 with i: UInt64 = 0u64, known: Set<Utf8<0, 256>, 16384> = init_known, dec_ids: Set<Utf8<0, 256>, 8192> = init_dec_ids, commits: Seq<MatrixCommitOut, 0, 4096> = init_commits, decs: Seq<MatrixDecisionOut, 0, 8192> = init_decs
+        let cur_i: UInt64 = i
+        let cur_known: Set<Utf8<0, 256>, 16384> = known
+        let cur_dids: Set<Utf8<0, 256>, 8192> = dec_ids
+        let cur_commits: Seq<MatrixCommitOut, 0, 4096> = commits
+        let cur_decs: Seq<MatrixDecisionOut, 0, 8192> = decs
+        if cur_i >= n then
+            break (true, cur_commits, cur_decs)
+        end
+        let rec: MatrixObserverIn = rows.get(cur_i).unwrap_or(MatrixObserverIn { id: "", kind: "", scope: "", observed_at: "", evidence_sha256: "", parents: [] })
+        if rec.id.byte_len() == 0u64 || rec.kind.byte_len() == 0u64 || cur_known.has(rec.id) then
+            break (false, [], [])
+        end
+        let np: UInt64 = rec.parents.len()
+        let p_ok: (Bool, Bool) = repeat max_iters 129 with j: UInt64 = 0u64, all_known: Bool = true, any_dec: Bool = false
+            let cur_j: UInt64 = j
+            let cur_ak: Bool = all_known
+            let cur_ad: Bool = any_dec
+            if cur_j >= np then
+                break (cur_ak, cur_ad)
+            end
+            let p: Utf8<0, 256> = rec.parents.get(cur_j).unwrap_or("")
+            if !cur_known.has(p) then
+                break (false, cur_ad)
+            end
+            continue(cur_j + 1u64, cur_ak, cur_ad || cur_dids.has(p))
+        end
+        if !p_ok.0 then
+            break (false, [], [])
+        end
+        let next_known: Set<Utf8<0, 256>, 16384> = set_add_s256_16384(cur_known, rec.id)
+        if str_eq(rec.kind, "commit") then
+            let repo: Utf8<0, 64> = lookup_matrix_repo(rec.scope)
+            let md: (Bool, Utf8<0, 32>) = parse_matrix_day(rec.observed_at)
+            if !valid_matrix_oid(rec.id) || repo.byte_len() == 0u64 || p_ok.1 || !md.0 then
+                break (false, [], [])
+            end
+            let mc: MatrixCommitOut = MatrixCommitOut { id: rec.id, repo: repo, day: md.1, parents: rec.parents }
+            continue(cur_i + 1u64, next_known, cur_dids, append_commit_4096(cur_commits, mc), cur_decs)
+        else
+            if !str_eq(rec.kind, "proposal") && !str_eq(rec.kind, "decision") && !str_eq(rec.kind, "objection") then
+                break (false, [], [])
+            end
+            let md: MatrixDecisionOut = MatrixDecisionOut { id: rec.id, kind: rec.kind, evidence: rec.evidence_sha256, parents: rec.parents }
+            continue(cur_i + 1u64, next_known, set_add_s256_8192(cur_dids, rec.id), cur_commits, append_dec_8192(cur_decs, md))
+        end
+    end
+    MatrixObserverResult { ok: res.0, commits: res.1, decisions: res.2 }
+end
+
+pure fn seq_str_eq_ep(a: Seq<Utf8<0, 256>, 0, 128>, pid: Utf8<0, 256>, links: Seq<Utf8<0, 128>, 0, 130>) -> Bool
+    let na: UInt64 = a.len()
+    let nl: UInt64 = links.len()
+    if na != nl + 1u64 then
+        return false
+    end
+    if !str_eq(a.get(0u64).unwrap_or(""), pid) then
+        return false
+    end
+    repeat max_iters 131 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= nl then
+            break true
+        end
+        let x: Utf8<0, 256> = a.get(cur_i + 1u64).unwrap_or("")
+        let y: Utf8<0, 128> = links.get(cur_i).unwrap_or("")
+        if !str_eq(x, y) then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn validate_matrix_episodes(
+    eps: Seq<MatrixEpisodeIn, 0, 4096>,
+    commits: Seq<MatrixCommitOut, 0, 4096>,
+    decisions: Seq<MatrixDecisionOut, 0, 8192>
+) -> MatrixEpisodesResult
+    let nc: UInt64 = commits.len()
+    let init_cset: Set<Utf8<0, 256>, 4096> = set_new<Utf8<0, 256>, 4096>()
+    let commit_set: Set<Utf8<0, 256>, 4096> = repeat max_iters 4097 with i: UInt64 = 0u64, s: Set<Utf8<0, 256>, 4096> = init_cset
+        let cur_i: UInt64 = i
+        let cur_s: Set<Utf8<0, 256>, 4096> = s
+        if cur_i >= nc then
+            break cur_s
+        end
+        let cid: Utf8<0, 256> = commits.get(cur_i).unwrap_or(MatrixCommitOut { id: "", repo: "", day: "", parents: [] }).id
+        continue(cur_i + 1u64, set_add_s256_4096(cur_s, cid))
+    end
+    let nd: UInt64 = decisions.len()
+    let init_dmap: Map<Utf8<0, 256>, Int64, 8192> = map_new<Utf8<0, 256>, Int64, 8192>()
+    let dmap: Map<Utf8<0, 256>, Int64, 8192> = repeat max_iters 8193 with i: UInt64 = 0u64, m: Map<Utf8<0, 256>, Int64, 8192> = init_dmap
+        let cur_i: UInt64 = i
+        let cur_m: Map<Utf8<0, 256>, Int64, 8192> = m
+        if cur_i >= nd then
+            break cur_m
+        end
+        let did: Utf8<0, 256> = decisions.get(cur_i).unwrap_or(MatrixDecisionOut { id: "", kind: "", evidence: "", parents: [] }).id
+        continue(cur_i + 1u64, map_put_dec_idx(cur_m, did, (cur_i as Int64)))
+    end
+
+    let ne: UInt64 = eps.len()
+    let init_used: Set<Utf8<0, 256>, 8192> = set_new<Utf8<0, 256>, 8192>()
+    let init_out: Seq<MatrixEpisodeOut, 0, 4096> = []
+    let res: (Bool, UInt64, Seq<MatrixEpisodeOut, 0, 4096>) = repeat max_iters 4097 with i: UInt64 = 0u64, used: Set<Utf8<0, 256>, 8192> = init_used, out: Seq<MatrixEpisodeOut, 0, 4096> = init_out
+        let cur_i: UInt64 = i
+        let cur_used: Set<Utf8<0, 256>, 8192> = used
+        let cur_out: Seq<MatrixEpisodeOut, 0, 4096> = out
+        if cur_i >= ne then
+            break (true, cur_used.len(), cur_out)
+        end
+        let e: MatrixEpisodeIn = eps.get(cur_i).unwrap_or(MatrixEpisodeIn { id: "", source: "", label: "", proposal: "", digest: "", has_start: false, start: "", has_end: false, end_ts: "", prefix: [], links: [] })
+        let lbl_ok: Bool = str_eq(e.label, "assent") || str_eq(e.label, "challenge") || str_eq(e.label, "probe")
+        let src_lbl: Utf8<0, 64> = lookup_matrix_source(e.source)
+        let npref: UInt64 = e.prefix.len()
+        let nlinks: UInt64 = e.links.len()
+        if !valid_sha256_hex(e.id) || !lbl_ok || src_lbl.byte_len() == 0u64 || npref < 1u64 || npref > 5u64 || nlinks > 64u64 then
+            break (false, 0u64, [])
+        end
+        let pref_ok: Bool = repeat max_iters 6 with pi: UInt64 = 0u64
+            let cur_pi: UInt64 = pi
+            if cur_pi >= npref then
+                break true
+            end
+            let step: Seq<Utf8<0, 64>, 0, 64> = e.prefix.get(cur_pi).unwrap_or([])
+            let ns: UInt64 = step.len()
+            if ns < 1u64 || ns > 23u64 then
+                break false
+            end
+            let step_ok: Bool = repeat max_iters 24 with wi: UInt64 = 0u64
+                let cur_wi: UInt64 = wi
+                if cur_wi >= ns then
+                    break true
+                end
+                if !is_valid_matrix_token(step.get(cur_wi).unwrap_or("")) then
+                    break false
+                end
+                continue(cur_wi + 1u64)
+            end
+            if !step_ok then
+                break false
+            end
+            continue(cur_pi + 1u64)
+        end
+        if !pref_ok then
+            break (false, 0u64, [])
+        end
+        let links_ok: Bool = repeat max_iters 65 with li: UInt64 = 0u64
+            let cur_li: UInt64 = li
+            if cur_li >= nlinks then
+                break true
+            end
+            let lk: Utf8<0, 128> = e.links.get(cur_li).unwrap_or("")
+            if !valid_matrix_oid(lk) || !commit_set.has(lk) then
+                break false
+            end
+            continue(cur_li + 1u64)
+        end
+        if !links_ok then
+            break (false, 0u64, [])
+        end
+        let pid: Utf8<0, 256> = concat_256(e.id, "-p")
+        if !dmap.has(pid) || cur_used.has(pid) then
+            break (false, 0u64, [])
+        end
+        let pdec: MatrixDecisionOut = decisions.get((dmap.get(pid).unwrap_or(0i64) as UInt64)).unwrap_or(MatrixDecisionOut { id: "", kind: "", evidence: "", parents: [] })
+        if !str_eq(pdec.kind, "proposal") || pdec.parents.len() != 0u64 || !str_eq(pdec.evidence, e.proposal) then
+            break (false, 0u64, [])
+        end
+        let used1: Set<Utf8<0, 256>, 8192> = set_add_s256_8192(cur_used, pid)
+        if !dmap.has(e.id) || used1.has(e.id) then
+            break (false, 0u64, [])
+        end
+        let odec: MatrixDecisionOut = decisions.get((dmap.get(e.id).unwrap_or(0i64) as UInt64)).unwrap_or(MatrixDecisionOut { id: "", kind: "", evidence: "", parents: [] })
+        let want_kind: Utf8<0, 64> = if str_eq(e.label, "assent") then "decision" else "objection" end
+        if !str_eq(odec.kind, want_kind) || !seq_str_eq_ep(odec.parents, pid, e.links) || !str_eq(odec.evidence, e.digest) then
+            break (false, 0u64, [])
+        end
+        let used2: Set<Utf8<0, 256>, 8192> = set_add_s256_8192(used1, e.id)
+        let sday: (Bool, Utf8<0, 32>) = if e.has_start then parse_matrix_day(e.start) else (true, "") end
+        let eday: (Bool, Utf8<0, 32>) = if e.has_end then parse_matrix_day(e.end_ts) else (true, "") end
+        if !sday.0 || !eday.0 then
+            break (false, 0u64, [])
+        end
+        let me: MatrixEpisodeOut = MatrixEpisodeOut {
+            n: (cur_i as Int64) + 1i64,
+            short_id: slice_128_to_32(e.id, 0u64, 12u64),
+            source: src_lbl,
+            label: e.label,
+            has_start: e.has_start,
+            start_day: sday.1,
+            has_end: e.has_end,
+            end_day: eday.1,
+            prefix: e.prefix,
+            links: e.links
+        }
+        continue(cur_i + 1u64, used2, append_mep_4096(cur_out, me))
+    end
+    if !res.0 || res.1 != nd then
+        return MatrixEpisodesResult { ok: false, episodes: [] }
+    end
+    MatrixEpisodesResult { ok: true, episodes: res.2 }
+end
+
+export pure fn validate_matrix_commit_row(
+    id: Utf8<0, 256>,
+    scope: Utf8<0, 128>,
+    observed_at: Utf8<0, 128>,
+    parents: Seq<Utf8<0, 256>, 0, 128>,
+    any_dec_parent: Bool
+) -> (Bool, MatrixCommitOut)
+    let repo: Utf8<0, 64> = lookup_matrix_repo(scope)
+    let md: (Bool, Utf8<0, 32>) = parse_matrix_day(observed_at)
+    if !valid_matrix_oid(id) || repo.byte_len() == 0u64 || any_dec_parent || !md.0 then
+        return (false, MatrixCommitOut { id: "", repo: "", day: "", parents: [] })
+    end
+    (true, MatrixCommitOut { id: id, repo: repo, day: md.1, parents: parents })
+end
+
+export pure fn is_valid_matrix_decision_kind(kind: Utf8<0, 64>) -> Bool
+    str_eq(kind, "proposal") || str_eq(kind, "decision") || str_eq(kind, "objection")
+end
+
+export pure fn validate_matrix_episode_row(
+    e: MatrixEpisodeIn,
+    idx: Int64,
+    prop_ok: Bool,
+    prop_kind: Utf8<0, 64>,
+    prop_parents_len: UInt64,
+    prop_ev: Utf8<0, 128>,
+    dec_ok: Bool,
+    dec_kind: Utf8<0, 64>,
+    dec_ev: Utf8<0, 128>,
+    dec_parents: Seq<Utf8<0, 256>, 0, 128>,
+    all_links_in_commits: Bool
+) -> (Bool, MatrixEpisodeOut)
+    let empty_ep: MatrixEpisodeOut = MatrixEpisodeOut { n: 0i64, short_id: "", source: "", label: "", has_start: false, start_day: "", has_end: false, end_day: "", prefix: [], links: [] }
+    let lbl_ok: Bool = str_eq(e.label, "assent") || str_eq(e.label, "challenge") || str_eq(e.label, "probe")
+    let src_lbl: Utf8<0, 64> = lookup_matrix_source(e.source)
+    let npref: UInt64 = e.prefix.len()
+    let nlinks: UInt64 = e.links.len()
+    if !valid_sha256_hex(e.id) || !lbl_ok || src_lbl.byte_len() == 0u64 || npref < 1u64 || npref > 5u64 || nlinks > 64u64 || !all_links_in_commits then
+        return (false, empty_ep)
+    end
+    let pref_ok: Bool = repeat max_iters 6 with pi: UInt64 = 0u64
+        let cur_pi: UInt64 = pi
+        if cur_pi >= npref then
+            break true
+        end
+        let step: Seq<Utf8<0, 64>, 0, 64> = e.prefix.get(cur_pi).unwrap_or([])
+        let ns: UInt64 = step.len()
+        if ns < 1u64 || ns > 23u64 then
+            break false
+        end
+        let step_ok: Bool = repeat max_iters 24 with wi: UInt64 = 0u64
+            let cur_wi: UInt64 = wi
+            if cur_wi >= ns then
+                break true
+            end
+            if !is_valid_matrix_token(step.get(cur_wi).unwrap_or("")) then
+                break false
+            end
+            continue(cur_wi + 1u64)
+        end
+        if !step_ok then
+            break false
+        end
+        continue(cur_pi + 1u64)
+    end
+    if !pref_ok then
+        return (false, empty_ep)
+    end
+    let links_ok: Bool = repeat max_iters 65 with li: UInt64 = 0u64
+        let cur_li: UInt64 = li
+        if cur_li >= nlinks then
+            break true
+        end
+        if !valid_matrix_oid(e.links.get(cur_li).unwrap_or("")) then
+            break false
+        end
+        continue(cur_li + 1u64)
+    end
+    if !links_ok || !prop_ok || !dec_ok then
+        return (false, empty_ep)
+    end
+    let pid: Utf8<0, 256> = concat_256(e.id, "-p")
+    if !str_eq(prop_kind, "proposal") || prop_parents_len != 0u64 || !str_eq(prop_ev, e.proposal) then
+        return (false, empty_ep)
+    end
+    let want_kind: Utf8<0, 64> = if str_eq(e.label, "assent") then "decision" else "objection" end
+    if !str_eq(dec_kind, want_kind) || !seq_str_eq_ep(dec_parents, pid, e.links) || !str_eq(dec_ev, e.digest) then
+        return (false, empty_ep)
+    end
+    let sday: (Bool, Utf8<0, 32>) = if e.has_start then parse_matrix_day(e.start) else (true, "") end
+    let eday: (Bool, Utf8<0, 32>) = if e.has_end then parse_matrix_day(e.end_ts) else (true, "") end
+    if !sday.0 || !eday.0 then
+        return (false, empty_ep)
+    end
+    (true, MatrixEpisodeOut {
+        n: idx + 1i64, short_id: slice_128_to_32(e.id, 0u64, 12u64), source: src_lbl, label: e.label,
+        has_start: e.has_start, start_day: sday.1, has_end: e.has_end, end_day: eday.1, prefix: e.prefix, links: e.links
+    })
+end
+
+export pure fn valid_brier_comparison(baseline: Utf8<0, 32>, gain: F64, b0: F64, b1: F64) -> Bool
+    let base_ok: Bool = str_eq(baseline, "prior") || str_eq(baseline, "linear")
+    let g_ok: Bool = !is_nan(gain) && !is_inf(gain) && gain >= -1.0 && gain <= 1.0
+    let b0_ok: Bool = !is_nan(b0) && !is_inf(b0) && b0 >= -1.0 && b0 <= 1.0
+    let b1_ok: Bool = !is_nan(b1) && !is_inf(b1) && b1 >= -1.0 && b1 <= 1.0 && b0 <= b1
+    base_ok && g_ok && b0_ok && b1_ok
+end
+
+# ---------------------------------------------------------------------------
+# Genesis: Change Validation & Tree/Pub Line Checks
+# ---------------------------------------------------------------------------
+
+export pure fn validate_genesis_change(value: Int64, prop_ok: Bool, dec_ok: Bool, has_obj: Bool, obj_ok: Bool) -> GenesisValidation
+    if value < 1i64 || value > 1000i64 then
+        return GenesisValidation { ok: false, message: "value must be 1 through 1000" }
+    end
+    if !prop_ok || !dec_ok || (has_obj && !obj_ok) then
+        return GenesisValidation { ok: false, message: "expected a short synthetic explanation" }
+    end
+    GenesisValidation { ok: true, message: "" }
+end
+
+# ---------------------------------------------------------------------------
+# Spec Helpers for faric test -targets eval,go
+# ---------------------------------------------------------------------------
+
+export pure fn spec_encode_len(n: Int64) -> Int64
+    let pref: Seq<Seq<Utf8<0, 64>, 0, 64>, 0, 128> = if n <= 0i64 then [["short", "ask"]] else [["short", "risk"], ["assent"]] end
+    (encode_prefix(pref).len() as Int64)
+end
+
+export pure fn spec_citations_count(s: Utf8<0, 65536>) -> Int64
+    (find_citations(s).len() as Int64)
+end
+
+export pure fn spec_scores_perfect() -> Bool
+    let sc: ScoresOut = compute_scores([1.0, 0.0, 1.0, 0.0], [0.9, 0.1, 0.8, 0.2])
+    sc.auroc == 1.0 && sc.average_precision == 1.0 && sc.brier < 0.05
+end
+
+export pure fn spec_quantile_mid() -> Bool
+    float_close(quantile_linear([1.0, 2.0, 3.0, 4.0], 0.5), 2.5)
+end
+
+export pure fn spec_md_count() -> Int64
+    let s1: CursorMdLineStep = step_cursor_md_line("## User\n", 0u8, 0u64)
+    let s2: CursorMdLineStep = step_cursor_md_line("`````````````````````````````````````\n", 0u8, 0u64)
+    let s3: CursorMdLineStep = step_cursor_md_line("## Assistant\n", s2.next_fence_ch, s2.next_fence_len)
+    let s4: CursorMdLineStep = step_cursor_md_line("`````````````````````````````````````\n", s3.next_fence_ch, s3.next_fence_len)
+    let keep: Bool = should_keep_cursor_md_turn("user", "hello", false) && !should_keep_cursor_md_turn("assistant", "Thinking...", false)
+    if s1.is_heading && str_eq(s1.heading_role, "user") && s2.next_fence_len == 37u64 && !s3.is_heading && s4.next_fence_len == 0u64 && keep then
+        2i64
+    else
+        0i64
+    end
+end
+
+export pure fn is_allowed_metric_field(k: Utf8<0, 64>) -> Bool
+    str_eq(k, "train") || str_eq(k, "validation") || str_eq(k, "test") || str_eq(k, "test_groups") || str_eq(k, "test_challenges") || str_eq(k, "test_probes")
+end
+
+export pure fn is_allowed_metric_model(k: Utf8<0, 64>) -> Bool
+    str_eq(k, "prior") || str_eq(k, "linear") || str_eq(k, "neural") || str_eq(k, "mlx")
+end
+
+export pure fn is_allowed_score_field(k: Utf8<0, 64>) -> Bool
+    str_eq(k, "brier") || str_eq(k, "auroc") || str_eq(k, "average_precision")
+end
+
+export pure fn valid_metric_score(v: Float64) -> Bool
+    v == v && v >= 0.0 && v <= 1.0
+end
+
+export pure fn audit_header_matches(
+    tr1: Int64, va1: Int64, te1: Int64, tg1: Int64, tc1: Int64, tp1: Int64, b1: Utf8<0, 32>,
+    tr2: Int64, va2: Int64, te2: Int64, tg2: Int64, tc2: Int64, tp2: Int64, b2: Utf8<0, 32>
+) -> Bool
+    tr1 == tr2 && va1 == va2 && te1 == te2 && tg1 == tg2 && tc1 == tc2 && tp1 == tp2 && str_eq(b1, b2)
+end
+
+export pure fn spec_matrix_day_ok(s: Utf8<0, 128>) -> Bool
+    parse_matrix_day(s).0
+end
+
+export pure fn spec_brier_cmp_ok() -> Bool
+    valid_brier_comparison("linear", 0.02, -0.01, 0.05) && !valid_brier_comparison("other", 0.02, -0.01, 0.05)
+end
+
+export pure fn spec_link_mentions_count() -> Int64
+    let ms: Seq<Utf8<0, 64>, 0, 256> = ["abcdef1", "1234567"]
+    let cids: Seq<Utf8<0, 64>, 0, 4096> = ["abcdef1234567890abcdef1234567890abcdef12", "1234567000000000000000000000000000000000", "1234567111111111111111111111111111111111"]
+    let ch: MentionScanOut = scan_episode_mentions_chunk(ms, cids, [0u64, 0u64], ["", ""])
+    let res: Seq<Utf8<0, 64>, 0, 256> = finalize_episode_links(ch.counts, ch.hits)
+    (res.len() as Int64)
+end
+
+export pure fn spec_split_ok() -> Bool
+    let rows: Seq<SplitEpisodeIn, 0, 4096> = [
+        SplitEpisodeIn { group: "g1", fingerprint: "f1", label: "assent", also_in: [] },
+        SplitEpisodeIn { group: "g1", fingerprint: "f2", label: "challenge", also_in: [] },
+        SplitEpisodeIn { group: "g2", fingerprint: "f3", label: "assent", also_in: [] },
+        SplitEpisodeIn { group: "g2", fingerprint: "f4", label: "probe", also_in: [] },
+        SplitEpisodeIn { group: "g3", fingerprint: "f5", label: "assent", also_in: [] },
+        SplitEpisodeIn { group: "g3", fingerprint: "f6", label: "challenge", also_in: [] }
+    ]
+    split_episodes(rows).ok
+end
+
+export pure fn check_part_visibility(
+    flagged_hidden: Bool,
+    explicit_invisible: Bool,
+    has_ch: Bool,
+    ch: Utf8<0, 64>,
+    rec_present: Bool,
+    rec_str: Bool,
+    rec: Utf8<0, 64>,
+    ph_present: Bool,
+    ph_str: Bool,
+    ph: Utf8<0, 64>
+) -> Bool
+    if flagged_hidden || explicit_invisible then
+        return false
+    end
+    if has_ch && (str_eq(ch, "analysis") || str_eq(ch, "tool") || str_eq(ch, "internal")) then
+        return false
+    end
+    if rec_present && (!rec_str || (!str_eq(rec, "all") && !str_eq(rec, "user"))) then
+        return false
+    end
+    if ph_present && (!ph_str || (!str_eq(ph, "final_answer") && !str_eq(ph, "commentary"))) then
+        return false
+    end
+    true
+end
+
+export pure fn is_valid_conv_msg_meta(typ: Utf8<0, 64>, role: Utf8<0, 64>, msg_role: Utf8<0, 64>) -> Bool
+    if msg_role.byte_len() > 0u64 && !str_eq(msg_role, role) then
+        return false
+    end
+    if typ.byte_len() > 0u64 && !str_eq(typ, "message") && !str_eq(typ, "user") && !str_eq(typ, "assistant") then
+        return false
+    end
+    true
+end
+
+export pure fn validate_iter_turns_inputs(source: Utf8<0, 64>, root_non_empty: Bool) -> Utf8<0, 128>
+    if !is_known_source(source) then
+        return "unrecognized source"
+    end
+    if !root_non_empty then
+        return "an approved export root is required"
+    end
+    ""
+end
+
+export pure fn is_valid_sha256_hex_64(s: Utf8<0, 128>) -> Bool
+    if s.byte_len() != 64u64 then
+        return false
+    end
+    repeat max_iters 65 with i: UInt64 = 0u64
+        let ci: UInt64 = i
+        if ci >= 64u64 then
+            break true
+        end
+        let b: UInt8 = s.byte_at(ci).unwrap_or(0u8)
+        let is_hex: Bool = (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 102u8)
+        if !is_hex then
+            break false
+        end
+        continue(ci + 1u64)
+    end
+end
+
+pure fn is_ascii_hex_40(s: Utf8<0, 256>, start: UInt64) -> Bool
+    if s.byte_len() < start + 40u64 then
+        return false
+    end
+    repeat max_iters 41 with off: UInt64 = 0u64
+        let co: UInt64 = off
+        if co >= 40u64 then
+            break true
+        end
+        let b: UInt8 = s.byte_at(start + co).unwrap_or(0u8)
+        let ok: Bool = (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 102u8)
+        if !ok then
+            break false
+        end
+        continue(co + 1u64)
+    end
+end
+
+export pure fn is_valid_genesis_pub_line(s: Utf8<0, 512>) -> Bool
+    let prefix: Utf8<0, 16> = "ssh-ed25519 "
+    let suffix: Utf8<0, 32> = " example@instantia.invalid\n"
+    let n: UInt64 = s.byte_len()
+    if n <= 12u64 + 27u64 || !s.starts_with(prefix) || !s.ends_with(suffix) then
+        return false
+    end
+    let end_tok: UInt64 = n - 27u64
+    repeat max_iters 513 with i: UInt64 = 12u64
+        let ci: UInt64 = i
+        if ci >= end_tok then
+            break true
+        end
+        let b: UInt8 = s.byte_at(ci).unwrap_or(0u8)
+        let is_b64: Bool = (b >= 65u8 && b <= 90u8) || (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) || b == 43u8 || b == 47u8 || b == 61u8
+        if !is_b64 then
+            break false
+        end
+        continue(ci + 1u64)
+    end
+end
+
+export pure fn is_valid_genesis_tree_line(s: Utf8<0, 256>) -> Bool
+    if s.byte_len() != 66u64 then
+        return false
+    end
+    s.starts_with("100644 blob ") && s.ends_with("\texample.json\n") && is_ascii_hex_40(s, 12u64)
+end
+
+export pure fn is_valid_genesis_change_key(k: Utf8<0, 64>) -> Bool
+    str_eq(k, "proposal") || str_eq(k, "decision") || str_eq(k, "value") || str_eq(k, "objection")
+end
+
+export pure fn validate_genesis_replay_step(
+    is_genesis: Bool,
+    proposal: Utf8<0, 512>,
+    def_proposal: Utf8<0, 512>,
+    dec_txt: Utf8<0, 512>,
+    def_dec: Utf8<0, 512>,
+    value: Int64,
+    def_value: Int64,
+    has_obj: Bool,
+    prev_val: Int64
+) -> Utf8<0, 64>
+    if is_genesis && (!str_eq(proposal, def_proposal) || !str_eq(dec_txt, def_dec) || value != def_value || has_obj) then
+        return "unexpected genesis"
+    end
+    if prev_val == value then
+        return "no value change"
+    end
+    ""
+end
+
+pure fn is_digit_byte(b: UInt8) -> Bool
+    b >= 48u8 && b <= 57u8
+end
+
+export pure fn is_valid_selection_timestamp(s: Utf8<0, 64>) -> Bool
+    let n: UInt64 = s.byte_len()
+    if n < 20u64 then
+        return false
+    end
+    let b4: UInt8 = s.byte_at(4u64).unwrap_or(0u8)
+    let b7: UInt8 = s.byte_at(7u64).unwrap_or(0u8)
+    let b10: UInt8 = s.byte_at(10u64).unwrap_or(0u8)
+    let b13: UInt8 = s.byte_at(13u64).unwrap_or(0u8)
+    let b16: UInt8 = s.byte_at(16u64).unwrap_or(0u8)
+    if b4 != 45u8 || b7 != 45u8 || b10 != 84u8 || b13 != 58u8 || b16 != 58u8 then
+        return false
+    end
+    let digs_ok: Bool = is_digit_byte(s.byte_at(0u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(1u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(2u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(3u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(5u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(6u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(8u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(9u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(11u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(12u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(14u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(15u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(17u64).unwrap_or(0u8)) && is_digit_byte(s.byte_at(18u64).unwrap_or(0u8))
+    if !digs_ok then
+        return false
+    end
+    let frac: (Bool, UInt64) = if s.byte_at(19u64).unwrap_or(0u8) == 46u8 then
+        repeat max_iters 11 with i: UInt64 = 20u64
+            let ci: UInt64 = i
+            if ci >= n || !is_digit_byte(s.byte_at(ci).unwrap_or(0u8)) then
+                let dcnt: UInt64 = ci - 20u64
+                break (dcnt >= 1u64 && dcnt <= 9u64, ci)
+            end
+            if ci - 20u64 >= 9u64 then
+                break (false, ci)
+            end
+            continue(ci + 1u64)
+        end
+    else
+        (true, 19u64)
+    end
+    if !frac.0 || frac.1 >= n then
+        return false
+    end
+    let tz: UInt64 = frac.1
+    let tb: UInt8 = s.byte_at(tz).unwrap_or(0u8)
+    if tb == 90u8 then
+        return tz + 1u64 == n
+    end
+    if (tb != 43u8 && tb != 45u8) || tz + 6u64 != n then
+        return false
+    end
+    let h1: UInt8 = s.byte_at(tz + 1u64).unwrap_or(0u8)
+    let h2: UInt8 = s.byte_at(tz + 2u64).unwrap_or(0u8)
+    let col: UInt8 = s.byte_at(tz + 3u64).unwrap_or(0u8)
+    let m1: UInt8 = s.byte_at(tz + 4u64).unwrap_or(0u8)
+    let m2: UInt8 = s.byte_at(tz + 5u64).unwrap_or(0u8)
+    let h_ok: Bool = ((h1 == 48u8 || h1 == 49u8) && is_digit_byte(h2)) || (h1 == 50u8 && h2 >= 48u8 && h2 <= 51u8)
+    let m_ok: Bool = m1 >= 48u8 && m1 <= 53u8 && is_digit_byte(m2)
+    col == 58u8 && h_ok && m_ok
+end
+
+export pure fn spec_sources_genesis_b5_ok() -> Bool
+    let sha: Utf8<0, 128> = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let tr: Utf8<0, 256> = "100644 blob 0123456789abcdef0123456789abcdef01234567\texample.json\n"
+    let pk: Utf8<0, 512> = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA== example@instantia.invalid\n"
+    let c1: Bool = check_part_visibility(false, false, false, "", false, false, "", false, false, "")
+    let c2: Bool = !check_part_visibility(false, false, true, "analysis", false, false, "", false, false, "")
+    let c3: Bool = is_valid_conv_msg_meta("message", "user", "user") && str_eq(validate_iter_turns_inputs("codex", true), "")
+    let c4: Bool = is_valid_sha256_hex_64(sha) && is_valid_genesis_tree_line(tr) && is_valid_genesis_pub_line(pk)
+    let c5: Bool = is_valid_genesis_change_key("objection") && str_eq(validate_genesis_replay_step(false, "p", "p0", "d", "d0", 12i64, 8i64, false, 8i64), "")
+    let c6: Bool = is_valid_selection_timestamp("2026-01-02T03:04:05.123456+05:30") && !is_valid_selection_timestamp("not-a-timestamp")
+    c1 && c2 && c3 && c4 && c5 && c6
+end

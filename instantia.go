@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 	"unicode/utf8"
+
+	protocolfari "github.com/WillBeebe/instantia/fari5wave4/protocol"
 )
 
 const (
@@ -87,8 +89,8 @@ func SHA256(b []byte) string {
 	return hex.EncodeToString(d[:])
 }
 func validHash(s string) bool {
-	b, err := hex.DecodeString(s)
-	return err == nil && len(b) == 32 && hex.EncodeToString(b) == s
+	ok, err := protocolfari.TryValidSha256Hex(s)
+	return err == nil && ok
 }
 func wire(v any) []byte {
 	b, err := json.Marshal(v)
@@ -118,31 +120,37 @@ func Decode[T Claim | Challenge | Evidence](b []byte) (T, error) {
 }
 
 func text(s string) bool { return len(s) <= 512 && utf8.ValidString(s) }
+func planCaseLists(cases []Case) ([]string, []string, bool) {
+	inps, exps, ok := make([]string, len(cases)), make([]string, len(cases)), true
+	for i, tc := range cases {
+		inps[i], exps[i] = tc.Input, tc.Expected
+		if !utf8.ValidString(tc.Input) || !utf8.ValidString(tc.Expected) {
+			ok = false
+		}
+	}
+	return inps, exps, ok
+}
 func (p Plan) Validate() error {
-	if !text(p.Rule) || p.Rule == "" || !validHash(p.CandidateSHA256) || len(p.Cases) < 1 || len(p.Cases) > MaxCases {
+	inps, exps, ok := planCaseLists(p.Cases)
+	res, err := protocolfari.TryValidatePlan(p.Rule, utf8.ValidString(p.Rule), p.CandidateSHA256, inps, exps, ok)
+	if err != nil {
 		return errors.New("invalid plan")
 	}
-	seen := map[string]bool{}
-	for _, tc := range p.Cases {
-		if !text(tc.Input) || !text(tc.Expected) || seen[tc.Input] {
-			return errors.New("invalid or repeated case")
-		}
-		seen[tc.Input] = true
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
 	return nil
 }
 func (t Terms) validate() error {
-	if t.Schema != Schema || !validHash(t.Nonce) {
+	inps, exps, ok := planCaseLists(t.Plan.Cases)
+	res, err := protocolfari.TryValidateTerms(t.Schema, t.Nonce, t.Owner, t.Challenger, t.Reviewer, t.Plan.Rule, utf8.ValidString(t.Plan.Rule), t.Plan.CandidateSHA256, inps, exps, ok)
+	if err != nil {
 		return errors.New("invalid schema or nonce")
 	}
-	seen := map[string]bool{}
-	for _, k := range []ed25519.PublicKey{t.Owner, t.Challenger, t.Reviewer} {
-		if len(k) != ed25519.PublicKeySize || seen[string(k)] {
-			return errors.New("three distinct role keys required")
-		}
-		seen[string(k)] = true
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
-	return t.Plan.Validate()
+	return nil
 }
 func validKey(k ed25519.PrivateKey) bool {
 	return len(k) == ed25519.PrivateKeySize && bytes.Equal(ed25519.NewKeyFromSeed(k.Seed()), k)
@@ -201,14 +209,18 @@ func observe(k ed25519.PrivateKey, want ed25519.PublicKey, pin, prev string, r R
 	return Observation{run, ed25519.Sign(k, signingBytes("run", run))}, nil
 }
 func (o Observation) check(pub ed25519.PublicKey, pin, prev string, n int) error {
-	r := o.Run
-	if r.ClaimSHA256 != pin || r.Predecessor != prev || (r.Available && len(r.Actual) != n) || (!r.Available && r.Actual != nil) {
-		return errors.New("run does not match pinned challenge")
-	}
+	r, okUTF8 := o.Run, true
 	for _, v := range r.Actual {
-		if !text(v) {
-			return errors.New("invalid output")
+		if !utf8.ValidString(v) {
+			okUTF8 = false
 		}
+	}
+	res, err := protocolfari.TryValidateObservationRun(r.ClaimSHA256, pin, r.Predecessor, prev, r.Available, r.Actual == nil, r.Actual, okUTF8, uint64(n))
+	if err != nil {
+		return errors.New("invalid output")
+	}
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
 	if !ed25519.Verify(pub, signingBytes("run", r), o.Signature) {
 		return errors.New("invalid observation signature")
@@ -253,33 +265,27 @@ func Verify(e Evidence, pin string, r Runner) (Result, error) {
 		return Result{}, err
 	}
 	res := Result{Verdict: Inconclusive, ClaimSHA256: pin, CandidateSHA256: r.Plan.CandidateSHA256}
-	if !ch.First.Run.Available || !e.Replay.Run.Available || r.Evaluate == nil {
-		return res, nil
-	}
-	r.Plan.Cases = append([]Case(nil), r.Plan.Cases...)
+	firstAvail, replayAvail, localAvail := ch.First.Run.Available, e.Replay.Run.Available, r.Evaluate != nil
 	signed := wire(ch.First.Run.Actual)
-	if !bytes.Equal(signed, wire(e.Replay.Run.Actual)) {
-		return res, nil
+	firstEqReplay := firstAvail && replayAvail && bytes.Equal(signed, wire(e.Replay.Run.Actual))
+	var local Run
+	localEqFirst := false
+	if firstEqReplay && localAvail {
+		r.Plan.Cases = append([]Case(nil), r.Plan.Cases...)
+		var err error
+		if local, err = evaluate(pin, "", r); err != nil {
+			return Result{}, err
+		}
+		localEqFirst = bytes.Equal(wire(local.Actual), signed)
 	}
-	local, err := evaluate(pin, "", r)
+	inps, exps, _ := planCaseLists(r.Plan.Cases)
+	v, err := protocolfari.TryEvaluateVerdict(firstAvail, replayAvail, localAvail, firstEqReplay, localEqFirst, inps, exps, local.Actual)
 	if err != nil {
 		return Result{}, err
 	}
-	if !bytes.Equal(wire(local.Actual), signed) {
-		return res, nil
-	}
-	res.Verdict = Survived
-	res.Cases = len(r.Plan.Cases)
-	for i, tc := range r.Plan.Cases {
-		if local.Actual[i] == tc.Expected {
-			continue
-		}
-		res.Verdict = Confirmed
-		res.Failures++
-		best := res.Smallest
-		if best == nil || len(tc.Input) < len(best.Input) || (len(tc.Input) == len(best.Input) && tc.Input < best.Input) {
-			res.Smallest = &Finding{tc, local.Actual[i]}
-		}
+	res.Verdict, res.Cases, res.Failures = v.Verdict, int(v.Cases), int(v.Failures)
+	if v.HasSmallest {
+		res.Smallest = &Finding{r.Plan.Cases[v.SmallestIdx], local.Actual[v.SmallestIdx]}
 	}
 	return res, nil
 }

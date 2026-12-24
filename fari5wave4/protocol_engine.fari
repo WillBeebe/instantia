@@ -1,0 +1,857 @@
+fari 5
+
+export application instantia_protocol_engine
+
+profile
+    name "instantia_protocol_engine"
+    max_loop_steps 262144
+    max_alloc_bytes 67108864
+    max_call_depth 32
+end
+
+export record ValidationResult
+    ok: Bool
+    message: Utf8<0, 128>
+end
+
+export record VerdictResult
+    verdict: Utf8<0, 64>
+    cases: Int64
+    failures: Int64
+    has_smallest: Bool
+    smallest_idx: Int64
+end
+
+export record RecordParentsResult
+    ok: Bool
+    message: Utf8<0, 128>
+    parents: Seq<Utf8<0, 128>, 0, 64>
+end
+
+pure fn ok_res() -> ValidationResult
+    ValidationResult { ok: true, message: "" }
+end
+
+pure fn err_res(msg: Utf8<0, 128>) -> ValidationResult
+    ValidationResult { ok: false, message: msg }
+end
+
+pure fn is_digit_byte(b: UInt8) -> Bool
+    b >= 48u8 && b <= 57u8
+end
+
+pure fn is_lower_hex_byte(b: UInt8) -> Bool
+    (b >= 48u8 && b <= 57u8) || (b >= 97u8 && b <= 102u8)
+end
+
+export pure fn valid_lower_hex(s: Utf8<0, 1024>, want_len: UInt64) -> Bool
+    let n: UInt64 = s.byte_len()
+    if n != want_len then
+        return false
+    end
+    repeat max_iters 1025 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= n then
+            break true
+        end
+        let b: UInt8 = s.byte_at(cur_i).unwrap_or(0u8)
+        if !is_lower_hex_byte(b) then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+pure fn set_add_1024(s: Set<Utf8<0, 1024>, 128>, x: Utf8<0, 1024>) -> Set<Utf8<0, 1024>, 128>
+    let r: Result<Set<Utf8<0, 1024>, 128>, Unit> = s.add(x)
+    match r
+        Ok(v) -> v
+        Err(_) -> s
+    end
+end
+
+pure fn set_add_128(s: Set<Utf8<0, 128>, 64>, x: Utf8<0, 128>) -> Set<Utf8<0, 128>, 64>
+    let r: Result<Set<Utf8<0, 128>, 64>, Unit> = s.add(x)
+    match r
+        Ok(v) -> v
+        Err(_) -> s
+    end
+end
+
+pure fn seq_append_128(xs: Seq<Utf8<0, 128>, 0, 64>, x: Utf8<0, 128>) -> Seq<Utf8<0, 128>, 0, 64>
+    let r: Result<Seq<Utf8<0, 128>, 0, 64>, Unit> = xs.append(x)
+    match r
+        Ok(v) -> v
+        Err(_) -> xs
+    end
+end
+
+pure fn seq_append_512(xs: Seq<Utf8<0, 512>, 0, 65>, x: Utf8<0, 512>) -> Seq<Utf8<0, 512>, 0, 65>
+    let r: Result<Seq<Utf8<0, 512>, 0, 65>, Unit> = xs.append(x)
+    match r
+        Ok(v) -> v
+        Err(_) -> xs
+    end
+end
+
+pure fn slice_to_16(s: Utf8<0, 512>, lo: UInt64, hi: UInt64) -> Utf8<0, 16>
+    let r: Result<Utf8<0, 16>, Unit> = s.byte_slice(lo, hi)
+    match r
+        Ok(v) -> v
+        Err(_) -> ""
+    end
+end
+
+pure fn concat_512(a: Utf8<0, 512>, b: Utf8<0, 512>) -> Utf8<0, 512>
+    let r: Result<Utf8<0, 512>, Unit> = a.concat(b)
+    match r
+        Ok(v) -> v
+        Err(_) -> a
+    end
+end
+
+export pure fn str_lt_512(a: Utf8<0, 512>, b: Utf8<0, 512>) -> Bool
+    let na: UInt64 = a.byte_len()
+    let nb: UInt64 = b.byte_len()
+    let lim: UInt64 = if na < nb then na else nb end
+    repeat max_iters 513 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= lim then
+            break na < nb
+        end
+        let ba: UInt8 = a.byte_at(cur_i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(cur_i).unwrap_or(0u8)
+        if ba != bb then
+            break ba < bb
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+pure fn cmp_str_128(a: Utf8<0, 128>, b: Utf8<0, 128>) -> Int8
+    let na: UInt64 = a.byte_len()
+    let nb: UInt64 = b.byte_len()
+    let lim: UInt64 = if na < nb then na else nb end
+    repeat max_iters 129 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= lim then
+            if na < nb then
+                break -1i8
+            else
+                if na > nb then break 1i8 else break 0i8 end
+            end
+        end
+        let ba: UInt8 = a.byte_at(cur_i).unwrap_or(0u8)
+        let bb: UInt8 = b.byte_at(cur_i).unwrap_or(0u8)
+        if ba < bb then
+            break -1i8
+        end
+        if ba > bb then
+            break 1i8
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn is_smaller_finding(cand: Utf8<0, 512>, best: Utf8<0, 512>) -> Bool
+    let nc: UInt64 = cand.byte_len()
+    let nb: UInt64 = best.byte_len()
+    if nc < nb then
+        true
+    else
+        if nc == nb then
+            str_lt_512(cand, best)
+        else
+            false
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+# Instantia Core: Plan, Terms, Observation, Verdict
+# ---------------------------------------------------------------------------
+
+export pure fn validate_plan(
+    rule: Utf8<0, 1024>,
+    rule_utf8_ok: Bool,
+    cand_sha: Utf8<0, 128>,
+    inputs: Seq<Utf8<0, 1024>, 0, 128>,
+    expecteds: Seq<Utf8<0, 1024>, 0, 128>,
+    cases_utf8_ok: Bool
+) -> ValidationResult
+    let n: UInt64 = inputs.len()
+    let m: UInt64 = expecteds.len()
+    if !rule_utf8_ok || rule.byte_len() == 0u64 || rule.byte_len() > 512u64 || !valid_lower_hex(cand_sha, 64u64) || n < 1u64 || n > 64u64 || n != m then
+        return err_res("invalid plan")
+    end
+    if !cases_utf8_ok then
+        return err_res("invalid or repeated case")
+    end
+    let init_seen: Set<Utf8<0, 1024>, 128> = set_new<Utf8<0, 1024>, 128>()
+    let ok_cases: Bool = repeat max_iters 129 with i: UInt64 = 0u64, seen: Set<Utf8<0, 1024>, 128> = init_seen
+        let cur_i: UInt64 = i
+        let cur_seen: Set<Utf8<0, 1024>, 128> = seen
+        if cur_i >= n then
+            break true
+        end
+        let inp: Utf8<0, 1024> = inputs.get(cur_i).unwrap_or("")
+        let exp: Utf8<0, 1024> = expecteds.get(cur_i).unwrap_or("")
+        if inp.byte_len() > 512u64 || exp.byte_len() > 512u64 || cur_seen.has(inp) then
+            break false
+        end
+        let next_seen: Set<Utf8<0, 1024>, 128> = set_add_1024(cur_seen, inp)
+        continue(cur_i + 1u64, next_seen)
+    end
+    if !ok_cases then
+        err_res("invalid or repeated case")
+    else
+        ok_res()
+    end
+end
+
+export pure fn validate_terms(
+    schema: Utf8<0, 128>,
+    nonce: Utf8<0, 128>,
+    owner_key: Bytes<0, 128>,
+    challenger_key: Bytes<0, 128>,
+    reviewer_key: Bytes<0, 128>,
+    rule: Utf8<0, 1024>,
+    rule_utf8_ok: Bool,
+    cand_sha: Utf8<0, 128>,
+    inputs: Seq<Utf8<0, 1024>, 0, 128>,
+    expecteds: Seq<Utf8<0, 1024>, 0, 128>,
+    cases_utf8_ok: Bool
+) -> ValidationResult
+    if !str_eq(schema, "instantia/claim/v1") || !valid_lower_hex(nonce, 64u64) then
+        return err_res("invalid schema or nonce")
+    end
+    if owner_key.len() != 32u64 || challenger_key.len() != 32u64 || reviewer_key.len() != 32u64 then
+        return err_res("three distinct role keys required")
+    end
+    if owner_key.eq(challenger_key) || owner_key.eq(reviewer_key) || challenger_key.eq(reviewer_key) then
+        return err_res("three distinct role keys required")
+    end
+    validate_plan(rule, rule_utf8_ok, cand_sha, inputs, expecteds, cases_utf8_ok)
+end
+
+export pure fn validate_observation_run(
+    claim_sha: Utf8<0, 128>,
+    pin: Utf8<0, 128>,
+    pred: Utf8<0, 128>,
+    want_pred: Utf8<0, 128>,
+    available: Bool,
+    actual_is_nil: Bool,
+    actuals: Seq<Utf8<0, 1024>, 0, 128>,
+    actuals_utf8_ok: Bool,
+    want_n: UInt64
+) -> ValidationResult
+    let n: UInt64 = actuals.len()
+    if !str_eq(claim_sha, pin) || !str_eq(pred, want_pred) || (available && n != want_n) || (!available && !actual_is_nil) then
+        return err_res("run does not match pinned challenge")
+    end
+    if !actuals_utf8_ok then
+        return err_res("invalid output")
+    end
+    let ok_out: Bool = repeat max_iters 129 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= n then
+            break true
+        end
+        let v: Utf8<0, 1024> = actuals.get(cur_i).unwrap_or("")
+        if v.byte_len() > 512u64 then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+    if !ok_out then
+        err_res("invalid output")
+    else
+        ok_res()
+    end
+end
+
+export pure fn evaluate_verdict(
+    first_avail: Bool,
+    replay_avail: Bool,
+    local_avail: Bool,
+    first_eq_replay: Bool,
+    local_eq_first: Bool,
+    inputs: Seq<Utf8<0, 512>, 0, 129>,
+    expecteds: Seq<Utf8<0, 512>, 0, 129>,
+    actuals: Seq<Utf8<0, 512>, 0, 129>
+) -> VerdictResult
+    if !first_avail || !replay_avail || !local_avail || !first_eq_replay || !local_eq_first then
+        return VerdictResult {
+            verdict: "inconclusive",
+            cases: 0i64,
+            failures: 0i64,
+            has_smallest: false,
+            smallest_idx: -1i64
+        }
+    end
+    let n: UInt64 = inputs.len()
+    let scan: (Int64, Bool, Int64, Utf8<0, 512>) = repeat max_iters 130 with i: UInt64 = 0u64, fails: Int64 = 0i64, has_best: Bool = false, best_idx: Int64 = -1i64, best_inp: Utf8<0, 512> = ""
+        let cur_i: UInt64 = i
+        let cur_fails: Int64 = fails
+        let cur_has: Bool = has_best
+        let cur_bidx: Int64 = best_idx
+        let cur_binp: Utf8<0, 512> = best_inp
+        if cur_i >= n then
+            break (cur_fails, cur_has, cur_bidx, cur_binp)
+        end
+        let inp: Utf8<0, 512> = inputs.get(cur_i).unwrap_or("")
+        let exp: Utf8<0, 512> = expecteds.get(cur_i).unwrap_or("")
+        let act: Utf8<0, 512> = actuals.get(cur_i).unwrap_or("")
+        if str_eq(act, exp) then
+            continue(cur_i + 1u64, cur_fails, cur_has, cur_bidx, cur_binp)
+        else
+            let better: Bool = !cur_has || is_smaller_finding(inp, cur_binp)
+            let next_bidx: Int64 = if better then (cur_i as Int64) else cur_bidx end
+            let next_binp: Utf8<0, 512> = if better then inp else cur_binp end
+            continue(cur_i + 1u64, cur_fails + 1i64, true, next_bidx, next_binp)
+        end
+    end
+    let verdict: Utf8<0, 64> = if scan.0 > 0i64 then "confirmed_counterexample" else "no_counterexample_in_suite" end
+    VerdictResult {
+        verdict: verdict,
+        cases: (n as Int64),
+        failures: scan.0,
+        has_smallest: scan.1,
+        smallest_idx: scan.2
+    }
+end
+
+# ---------------------------------------------------------------------------
+# Instantia History: Validation & Record Parent Resolution
+# ---------------------------------------------------------------------------
+
+export pure fn valid_history_label(s: Utf8<0, 1024>, utf8_ok: Bool) -> Bool
+    let n: UInt64 = s.byte_len()
+    if !utf8_ok || n == 0u64 || n > 512u64 then
+        return false
+    end
+    if !str_eq(s.trim(), s) then
+        return false
+    end
+    let slen: UInt64 = s.scalar_len()
+    repeat max_iters 513 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= slen then
+            break true
+        end
+        let r: UInt32 = s.scalar_at(cur_i).unwrap_or(0u32)
+        if r < 32u32 || (r >= 127u32 && r <= 159u32) then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+end
+
+export pure fn validate_history_event(
+    id: Utf8<0, 1024>,
+    id_utf8_ok: Bool,
+    kind: Utf8<0, 64>,
+    scope: Utf8<0, 1024>,
+    scope_utf8_ok: Bool,
+    parents: Seq<Utf8<0, 1024>, 0, 128>,
+    parents_utf8_ok: Bool,
+    max_parents: UInt64
+) -> ValidationResult
+    let np: UInt64 = parents.len()
+    if !valid_history_label(id, id_utf8_ok) || !valid_history_label(scope, scope_utf8_ok) || np > max_parents then
+        return err_res("invalid record identifier, scope or parent count")
+    end
+    if str_eq(kind, "commit") then
+        if !valid_lower_hex(id, 40u64) && !valid_lower_hex(id, 64u64) then
+            return err_res("commit requires a full lowercase object ID")
+        end
+    end
+    if !parents_utf8_ok then
+        return err_res("invalid parent identifier")
+    end
+    let ok_p: Bool = repeat max_iters 129 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= np then
+            break true
+        end
+        let p: Utf8<0, 1024> = parents.get(cur_i).unwrap_or("")
+        if !valid_history_label(p, true) then
+            break false
+        end
+        continue(cur_i + 1u64)
+    end
+    if !ok_p then
+        err_res("invalid parent identifier")
+    else
+        ok_res()
+    end
+end
+
+export pure fn validate_history_binding(
+    kind: Utf8<0, 64>,
+    id_dig: Utf8<0, 128>,
+    scope_dig: Utf8<0, 128>,
+    ev_sha: Utf8<0, 128>,
+    obs_at: Utf8<0, 128>,
+    signed_at: Utf8<0, 128>,
+    parent_count: UInt64,
+    max_parents: UInt64,
+    obs_rfc_ok: Bool,
+    signed_rfc_ok: Bool
+) -> ValidationResult
+    let valid_kind: Bool = str_eq(kind, "commit") || str_eq(kind, "proposal") || str_eq(kind, "objection") || str_eq(kind, "decision")
+    if !valid_kind then
+        return err_res("invalid record kind")
+    end
+    if !valid_lower_hex(id_dig, 64u64) || !valid_lower_hex(scope_dig, 64u64) || !valid_lower_hex(ev_sha, 64u64) || parent_count > max_parents then
+        return err_res("invalid commitment")
+    end
+    if !obs_rfc_ok || obs_at.byte_len() > 48u64 || !signed_rfc_ok || signed_at.byte_len() > 48u64 then
+        return err_res("expected RFC3339 timestamp")
+    end
+    ok_res()
+end
+
+export pure fn validate_history_record_parents(
+    dup_binding: Bool,
+    tip: Utf8<0, 128>,
+    parents: Seq<Utf8<0, 128>, 0, 64>,
+    parent_found: Seq<Bool, 0, 64>,
+    parent_node_ids: Seq<Utf8<0, 128>, 0, 64>
+) -> RecordParentsResult
+    if dup_binding then
+        return RecordParentsResult { ok: false, message: "duplicate source ID", parents: [] }
+    end
+    let np: UInt64 = parents.len()
+    let init_seen: Set<Utf8<0, 128>, 64> = set_new<Utf8<0, 128>, 64>()
+    let init_out: Seq<Utf8<0, 128>, 0, 64> = []
+    let built: (Bool, Seq<Utf8<0, 128>, 0, 64>) = repeat max_iters 65 with i: UInt64 = 0u64, seen: Set<Utf8<0, 128>, 64> = init_seen, out: Seq<Utf8<0, 128>, 0, 64> = init_out
+        let cur_i: UInt64 = i
+        let cur_seen: Set<Utf8<0, 128>, 64> = seen
+        let cur_out: Seq<Utf8<0, 128>, 0, 64> = out
+        if cur_i >= np then
+            break (true, cur_out)
+        end
+        let p: Utf8<0, 128> = parents.get(cur_i).unwrap_or("")
+        let found: Bool = parent_found.get(cur_i).unwrap_or(false)
+        if !found || cur_seen.has(p) then
+            break (false, [])
+        end
+        let next_seen: Set<Utf8<0, 128>, 64> = set_add_128(cur_seen, p)
+        let node_id: Utf8<0, 128> = parent_node_ids.get(cur_i).unwrap_or("")
+        let next_out: Seq<Utf8<0, 128>, 0, 64> = if !str_eq(node_id, tip) then seq_append_128(cur_out, node_id) else cur_out end
+        continue(cur_i + 1u64, next_seen, next_out)
+    end
+    if !built.0 then
+        return RecordParentsResult { ok: false, message: "missing, repeated or forward parent", parents: [] }
+    end
+    let sorted: Seq<Utf8<0, 128>, 0, 64> = built.1.sort(cmp_str_128)
+    RecordParentsResult { ok: true, message: "", parents: sorted }
+end
+
+# ---------------------------------------------------------------------------
+# Instantia Calendar: Numeric Offset RFC3339 Validation & Exploration Schedule
+# ---------------------------------------------------------------------------
+
+pure fn parse_2d(s: Utf8<0, 512>, idx: UInt64) -> Int64
+    let b0: UInt8 = s.byte_at(idx).unwrap_or(0u8)
+    let b1: UInt8 = s.byte_at(idx + 1u64).unwrap_or(0u8)
+    if !is_digit_byte(b0) || !is_digit_byte(b1) then
+        -1i64
+    else
+        ((b0 - 48u8) as Int64) * 10i64 + ((b1 - 48u8) as Int64)
+    end
+end
+
+pure fn parse_4d(s: Utf8<0, 512>, idx: UInt64) -> Int64
+    let hi: Int64 = parse_2d(s, idx)
+    let lo: Int64 = parse_2d(s, idx + 2u64)
+    if hi < 0i64 || lo < 0i64 then -1i64 else hi * 100i64 + lo end
+end
+
+pure fn is_leap(y: Int64) -> Bool
+    (y % 4i64 == 0i64 && y % 100i64 != 0i64) || (y % 400i64 == 0i64)
+end
+
+pure fn month_days(y: Int64, m: Int64) -> Int64
+    if m == 2i64 then
+        if is_leap(y) then 29i64 else 28i64 end
+    else
+        if m == 4i64 || m == 6i64 || m == 9i64 || m == 11i64 then 30i64 else 31i64 end
+    end
+end
+
+pure fn digit_str(d: Int64) -> Utf8<0, 4>
+    if d == 0i64 then
+        return "0"
+    end
+    if d == 1i64 then
+        return "1"
+    end
+    if d == 2i64 then
+        return "2"
+    end
+    if d == 3i64 then
+        return "3"
+    end
+    if d == 4i64 then
+        return "4"
+    end
+    if d == 5i64 then
+        return "5"
+    end
+    if d == 6i64 then
+        return "6"
+    end
+    if d == 7i64 then
+        return "7"
+    end
+    if d == 8i64 then
+        return "8"
+    end
+    "9"
+end
+
+pure fn fmt_2d(v: Int64) -> Utf8<0, 8>
+    let d1: Utf8<0, 4> = digit_str((v / 10i64) % 10i64)
+    let d0: Utf8<0, 4> = digit_str(v % 10i64)
+    d1.concat(d0)
+end
+
+pure fn fmt_4d(v: Int64) -> Utf8<0, 16>
+    let hi: Utf8<0, 8> = fmt_2d(v / 100i64)
+    let lo: Utf8<0, 8> = fmt_2d(v % 100i64)
+    hi.concat(lo)
+end
+
+pure fn fmt_date(y: Int64, m: Int64, d: Int64) -> Utf8<0, 64>
+    let ys: Utf8<0, 16> = fmt_4d(y)
+    let ms: Utf8<0, 8> = fmt_2d(m)
+    let ds: Utf8<0, 8> = fmt_2d(d)
+    let a: Utf8<0, 32> = ys.concat("-")
+    let b: Utf8<0, 48> = a.concat(ms)
+    let c: Utf8<0, 56> = b.concat("-")
+    c.concat(ds)
+end
+
+pure fn shift_date_1(y: Int64, m: Int64, d: Int64, delta: Int64) -> (Int64, Int64, Int64)
+    if delta == 0i64 then
+        (y, m, d)
+    else
+        if delta > 0i64 then
+            let md: Int64 = month_days(y, m)
+            if d < md then
+                (y, m, d + 1i64)
+            else
+                if m < 12i64 then (y, m + 1i64, 1i64) else (y + 1i64, 1i64, 1i64) end
+            end
+        else
+            if d > 1i64 then
+                (y, m, d - 1i64)
+            else
+                if m > 1i64 then
+                    let pm: Int64 = m - 1i64
+                    (y, pm, month_days(y, pm))
+                else
+                    (y - 1i64, 12i64, 31i64)
+                end
+            end
+        end
+    end
+end
+
+pure fn parse_zone_offset_sec(zone: Utf8<0, 16>) -> Int64
+    let sign_b: UInt8 = zone.byte_at(0u64).unwrap_or(43u8)
+    let hh: Int64 = parse_2d(zone, 1u64)
+    let mm: Int64 = parse_2d(zone, 4u64)
+    let mag: Int64 = hh * 3600i64 + mm * 60i64
+    if sign_b == 45u8 then -mag else mag end
+end
+
+pure fn fmt_clock_mod_day(sec: Int64) -> Utf8<0, 64>
+    let rem0: Int64 = sec % 86400i64
+    let s: Int64 = if rem0 < 0i64 then rem0 + 86400i64 else rem0 end
+    let hh: Int64 = s / 3600i64
+    let mm: Int64 = (s % 3600i64) / 60i64
+    let ss: Int64 = s % 60i64
+    let a: Utf8<0, 16> = fmt_2d(hh).concat(":")
+    let b: Utf8<0, 32> = a.concat(fmt_2d(mm))
+    let c: Utf8<0, 48> = b.concat(":")
+    c.concat(fmt_2d(ss))
+end
+
+export pure fn valid_numeric_offset_stamp(s: Utf8<0, 512>, max_seed_len: UInt64) -> ValidationResult
+    let n: UInt64 = s.byte_len()
+    if n > max_seed_len || n < 25u64 then
+        return err_res("expected a bounded RFC3339 timestamp with a numeric ±HH:MM offset")
+    end
+    let b4: UInt8 = s.byte_at(4u64).unwrap_or(0u8)
+    let b7: UInt8 = s.byte_at(7u64).unwrap_or(0u8)
+    let b10: UInt8 = s.byte_at(10u64).unwrap_or(0u8)
+    let b13: UInt8 = s.byte_at(13u64).unwrap_or(0u8)
+    let b16: UInt8 = s.byte_at(16u64).unwrap_or(0u8)
+    let zsign: UInt8 = s.byte_at(n - 6u64).unwrap_or(0u8)
+    let zcol: UInt8 = s.byte_at(n - 3u64).unwrap_or(0u8)
+    if b4 != 45u8 || b7 != 45u8 || b10 != 84u8 || b13 != 58u8 || b16 != 58u8 || (zsign != 43u8 && zsign != 45u8) || zcol != 58u8 then
+        return err_res("expected a bounded RFC3339 timestamp with a numeric ±HH:MM offset")
+    end
+    let zhh: Int64 = parse_2d(s, n - 5u64)
+    let zmm: Int64 = parse_2d(s, n - 2u64)
+    if zhh < 0i64 || zhh > 23i64 || zmm < 0i64 || zmm > 59i64 then
+        return err_res("expected a bounded RFC3339 timestamp with a numeric ±HH:MM offset")
+    end
+    # Check optional fractional part between byte 19 and n-6
+    let frac_end: UInt64 = n - 6u64
+    let frac_ok: Bool = if frac_end == 19u64 then
+        true
+    else
+        if frac_end <= 20u64 || s.byte_at(19u64).unwrap_or(0u8) != 46u8 then
+            false
+        else
+            repeat max_iters 513 with k: UInt64 = 20u64
+                let cur_k: UInt64 = k
+                if cur_k >= frac_end then
+                    break true
+                end
+                if !is_digit_byte(s.byte_at(cur_k).unwrap_or(0u8)) then
+                    break false
+                end
+                continue(cur_k + 1u64)
+            end
+        end
+    end
+    if !frac_ok then
+        return err_res("expected a bounded RFC3339 timestamp with a numeric ±HH:MM offset")
+    end
+    let yr: Int64 = parse_4d(s, 0u64)
+    let mo: Int64 = parse_2d(s, 5u64)
+    let dy: Int64 = parse_2d(s, 8u64)
+    let hr: Int64 = parse_2d(s, 11u64)
+    let mn: Int64 = parse_2d(s, 14u64)
+    let sc: Int64 = parse_2d(s, 17u64)
+    if yr < 0i64 || mo < 0i64 || dy < 0i64 || hr < 0i64 || mn < 0i64 || sc < 0i64 then
+        return err_res("expected a bounded RFC3339 timestamp with a numeric ±HH:MM offset")
+    end
+    if mo < 1i64 || mo > 12i64 || dy < 1i64 || dy > month_days(yr, mo) || hr > 23i64 || mn > 59i64 || sc > 59i64 then
+        return err_res("invalid RFC3339 date or time")
+    end
+    ok_res()
+end
+
+export pure fn build_explore_probes(seed: Utf8<0, 512>) -> Seq<Utf8<0, 512>, 0, 65>
+    let n: UInt64 = seed.byte_len()
+    let yr: Int64 = parse_4d(seed, 0u64)
+    let mo: Int64 = parse_2d(seed, 5u64)
+    let dy: Int64 = parse_2d(seed, 8u64)
+    let date_prefix: Utf8<0, 16> = slice_to_16(seed, 0u64, 10u64)
+    let seed_zone: Utf8<0, 16> = slice_to_16(seed, n - 6u64, n)
+    let zones: Seq<Utf8<0, 16>, 0, 4> = [seed_zone, "+14:00", "-12:00", "+00:00"]
+    let init_probes: Seq<Utf8<0, 512>, 0, 65> = [seed]
+    repeat max_iters 5 with zi: UInt64 = 0u64, acc: Seq<Utf8<0, 512>, 0, 65> = init_probes
+        let cur_zi: UInt64 = zi
+        let cur_acc: Seq<Utf8<0, 512>, 0, 65> = acc
+        if cur_zi >= 4u64 then
+            break cur_acc
+        end
+        let z: Utf8<0, 16> = zones.get(cur_zi).unwrap_or("+00:00")
+        let acc_dates: Seq<Utf8<0, 512>, 0, 65> = repeat max_iters 4 with di: Int64 = -1i64, a1: Seq<Utf8<0, 512>, 0, 65> = cur_acc
+            let cur_di: Int64 = di
+            let cur_a1: Seq<Utf8<0, 512>, 0, 65> = a1
+            if cur_di > 1i64 then
+                break cur_a1
+            end
+            let sh: (Int64, Int64, Int64) = shift_date_1(yr, mo, dy, cur_di)
+            let next_a1: Seq<Utf8<0, 512>, 0, 65> = if sh.0 >= 0i64 && sh.0 <= 9999i64 then
+                let ds: Utf8<0, 64> = fmt_date(sh.0, sh.1, sh.2)
+                let p0a: Utf8<0, 128> = ds.concat("T00:00:00.123456789")
+                let p0: Utf8<0, 512> = p0a.concat(z)
+                let p1a: Utf8<0, 128> = ds.concat("T23:59:59.123456789")
+                let p1: Utf8<0, 512> = p1a.concat(z)
+                let t0: Seq<Utf8<0, 512>, 0, 65> = seq_append_512(cur_a1, p0)
+                seq_append_512(t0, p1)
+            else
+                cur_a1
+            end
+            continue(cur_di + 1i64, next_a1)
+        end
+        let off: Int64 = parse_zone_offset_sec(z)
+        let acc_utc: Seq<Utf8<0, 512>, 0, 65> = repeat max_iters 4 with si: Int64 = -1i64, a2: Seq<Utf8<0, 512>, 0, 65> = acc_dates
+            let cur_si: Int64 = si
+            let cur_a2: Seq<Utf8<0, 512>, 0, 65> = a2
+            if cur_si > 1i64 then
+                break cur_a2
+            end
+            let clk: Utf8<0, 64> = fmt_clock_mod_day(off + cur_si)
+            let q0: Utf8<0, 32> = date_prefix.concat("T")
+            let q1: Utf8<0, 128> = q0.concat(clk)
+            let q2: Utf8<0, 256> = q1.concat(".123456789")
+            let q3: Utf8<0, 512> = q2.concat(z)
+            let next_a2: Seq<Utf8<0, 512>, 0, 65> = seq_append_512(cur_a2, q3)
+            continue(cur_si + 1i64, next_a2)
+        end
+        continue(cur_zi + 1u64, acc_utc)
+    end
+end
+
+export pure fn build_shrink_step(smallest: Utf8<0, 512>, step: Int64, west_clock: Utf8<0, 64>) -> Utf8<0, 512>
+    let n: UInt64 = smallest.byte_len()
+    if step == 0i64 then
+        let a: Utf8<0, 512> = smallest.byte_slice(0u64, 19u64)
+        let b: Utf8<0, 512> = smallest.byte_slice(n - 6u64, n)
+        concat_512(a, b)
+    else
+        if step == 1i64 then
+            let a: Utf8<0, 512> = smallest.byte_slice(0u64, 4u64)
+            let b: Utf8<0, 512> = concat_512(a, "-01-01")
+            let c: Utf8<0, 512> = smallest.byte_slice(10u64, n)
+            concat_512(b, c)
+        else
+            if step == 2i64 then
+                let a: Utf8<0, 512> = smallest.byte_slice(0u64, 11u64)
+                let b: Utf8<0, 512> = concat_512(a, west_clock)
+                let c: Utf8<0, 512> = smallest.byte_slice(19u64, n)
+                concat_512(b, c)
+            else
+                let a: Utf8<0, 512> = smallest.byte_slice(0u64, n - 5u64)
+                concat_512(a, "00:01")
+            end
+        end
+    end
+end
+
+export pure fn compute_shrink_clock(smallest: Utf8<0, 512>) -> Utf8<0, 64>
+    let n: UInt64 = smallest.byte_len()
+    if n < 6u64 then
+        return "00:00:00"
+    end
+    let zsign: UInt8 = smallest.byte_at(n - 6u64).unwrap_or(43u8)
+    if zsign == 45u8 then
+        let z: Utf8<0, 16> = slice_to_16(smallest, n - 6u64, n)
+        fmt_clock_mod_day(parse_zone_offset_sec(z))
+    else
+        "00:00:00"
+    end
+end
+
+# ---------------------------------------------------------------------------
+# Instantia Settlement & Admission
+# ---------------------------------------------------------------------------
+
+export pure fn validate_settlement_inputs(claim: Utf8<0, 128>, evidence_len: UInt64) -> ValidationResult
+    let n: UInt64 = claim.byte_len()
+    if n != 64u64 then
+        return err_res("settlement: expected a lowercase SHA-256 claim digest")
+    end
+    let has_upper: Bool = repeat max_iters 65 with i: UInt64 = 0u64
+        let cur_i: UInt64 = i
+        if cur_i >= 64u64 then
+            break false
+        end
+        let b: UInt8 = claim.byte_at(cur_i).unwrap_or(0u8)
+        if b >= 65u8 && b <= 90u8 then
+            break true
+        end
+        continue(cur_i + 1u64)
+    end
+    if has_upper then
+        return err_res("settlement: expected a lowercase SHA-256 claim digest")
+    end
+    if !valid_lower_hex(claim, 64u64) then
+        return err_res("settlement: invalid claim digest")
+    end
+    if evidence_len == 0u64 then
+        return err_res("settlement: no replay evidence")
+    end
+    ok_res()
+end
+
+export pure fn verify_settlement_standing(
+    coverage: Utf8<0, 64>,
+    accepted: UInt64,
+    witness_ids: Seq<Utf8<0, 128>, 0, 16>,
+    stage_count: UInt64,
+    allowed_witnesses: Seq<Utf8<0, 128>, 0, 16>,
+    expected_witness: Utf8<0, 128>
+) -> Bool
+    if !str_eq(coverage, "selected") || accepted != 1u64 || witness_ids.len() != 1u64 then
+        return false
+    end
+    let w0: Utf8<0, 128> = witness_ids.get(0u64).unwrap_or("")
+    if !str_eq(w0, expected_witness) || stage_count != 1u64 || allowed_witnesses.len() != 1u64 then
+        return false
+    end
+    str_eq(allowed_witnesses.get(0u64).unwrap_or(""), expected_witness)
+end
+
+export pure fn validate_admission_window(
+    claim: Utf8<0, 128>,
+    start_zero: Bool,
+    start_nsec: Int64,
+    now_before_start: Bool,
+    now_before_end: Bool,
+    req_pin: Utf8<0, 256>,
+    wit_pin: Utf8<0, 256>
+) -> ValidationResult
+    if !valid_lower_hex(claim, 64u64) then
+        return err_res("expected a lowercase SHA-256 claim digest")
+    end
+    if start_zero || start_nsec != 0i64 || now_before_start || !now_before_end then
+        return err_res("outside the pinned one-minute replay window")
+    end
+    if req_pin.byte_len() == 0u64 || wit_pin.byte_len() == 0u64 || str_eq(req_pin, wit_pin) then
+        return err_res("two distinct approval pins required")
+    end
+    ok_res()
+end
+
+# ---------------------------------------------------------------------------
+# Built-in Fari 5 Properties & Scenarios (Differential eval,go Verification)
+# ---------------------------------------------------------------------------
+
+export pure fn valid_sha256_hex(s: Utf8<0, 1024>) -> Bool
+    valid_lower_hex(s, 64u64)
+end
+
+export pure fn spec_hex_len_ok(k: Int64) -> Bool
+    if k < 0i64 then
+        return false
+    end
+    valid_lower_hex("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", (k as UInt64)) == (k == 64i64)
+end
+
+export pure fn spec_plan_ok(dup: Bool) -> Bool
+    let sha: Utf8<0, 128> = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    let inps: Seq<Utf8<0, 1024>, 0, 128> = if dup then ["a", "a"] else ["a", "b"] end
+    validate_plan("r", true, sha, inps, ["1", "2"], true).ok
+end
+
+export pure fn spec_verdict_smallest() -> Int64
+    evaluate_verdict(true, true, true, true, true, ["bbb", "a", "aa"], ["1", "2", "3"], ["1", "x", "y"]).smallest_idx
+end
+
+export pure fn spec_verdict_inconc() -> Bool
+    str_eq(evaluate_verdict(false, true, true, true, true, ["a"], ["1"], ["x"]).verdict, "inconclusive")
+end
+
+export pure fn spec_hist_parents_len() -> Int64
+    (validate_history_record_parents(false, "n1", ["b0", "b1"], [true, true], ["n0", "n1"]).parents.len() as Int64)
+end
+
+export pure fn spec_cal_stamp_ok(s: Utf8<0, 512>) -> Bool
+    valid_numeric_offset_stamp(s, 400u64).ok
+end
+
+export pure fn spec_cal_probes_len(s: Utf8<0, 512>) -> Int64
+    (build_explore_probes(s).len() as Int64)
+end
+
+export pure fn spec_cal_west_clk_ok(s: Utf8<0, 512>, want: Utf8<0, 64>) -> Bool
+    str_eq(compute_shrink_clock(s), want)
+end
+
+export pure fn spec_settle_ok(claim: Utf8<0, 128>, ev_len: Int64) -> Bool
+    if ev_len < 0i64 then
+        return false
+    end
+    validate_settlement_inputs(claim, (ev_len as UInt64)).ok
+end

@@ -165,3 +165,17 @@ func TestResolvePlanRejectsChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestExploreAndResolveLongSeed(t *testing.T) {
+	// Blocking 1e: seeds of 129..421 bytes accepted by validator must not panic Explore or ResolvePlan.
+	for _, zeros := range []int{174, 395} { // 200B and 421B total length
+		seed := "2024-01-01T00:00:00." + strings.Repeat("0", zeros) + "+01:00"
+		x, err := calendar.Explore("after", seed)
+		if err != nil {
+			t.Fatalf("Explore(%dB seed) failed: %v", len(seed), err)
+		}
+		if _, err := calendar.ResolvePlan(x.Plan); err != nil {
+			t.Fatalf("ResolvePlan(%dB seed) failed: %v", len(seed), err)
+		}
+	}
+}

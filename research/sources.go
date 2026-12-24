@@ -11,12 +11,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/WillBeebe/instantia/research/internal/policy"
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 )
 
 // Sources lists the supported local export formats.
@@ -30,20 +30,6 @@ var Sources = []string{
 }
 
 const maxRecordBytes = 64 << 20
-
-var contextPrefixes = []string{
-	"<environment_context>",
-	"<user_instructions>",
-	"<turn_aborted>",
-	"<subagent_notification>",
-	"<permissions",
-	"<collaboration_mode>",
-	"<system-reminder>",
-	"<tool_result",
-	"# AGENTS.md instructions for ",
-}
-
-var markdownFenceRe = regexp.MustCompile("^ {0,3}(`{3,}|~{3,})")
 
 // Turn represents one displayed message block from an approved local export.
 // String/GoString intentionally omit Text so private content never leaks in logs.
@@ -63,12 +49,8 @@ func (t Turn) String() string {
 func (t Turn) GoString() string { return t.String() }
 
 func isKnownSource(source string) bool {
-	for _, s := range Sources {
-		if s == source {
-			return true
-		}
-	}
-	return false
+	ok, err := researchfari.TryIsKnownSource(source)
+	return err == nil && ok
 }
 
 func hasSymlinkComponent(root, rel string) bool {
@@ -151,16 +133,6 @@ func collectFiles(root, source string) ([]string, error) {
 			rel = r
 		}
 		parts := strings.Split(filepath.ToSlash(rel), "/")
-		skipHidden := false
-		for _, part := range parts {
-			if strings.HasPrefix(part, ".") && !(source == "antigravity" && part == ".system_generated") {
-				skipHidden = true
-				break
-			}
-		}
-		if skipHidden {
-			continue
-		}
 		if rootIsDir && hasSymlinkComponent(root, rel) {
 			continue
 		}
@@ -171,43 +143,12 @@ func collectFiles(root, source string) ([]string, error) {
 		base := filepath.Base(p)
 		ext := filepath.Ext(base)
 		stem := strings.TrimSuffix(base, ext)
-		switch source {
-		case "codex":
-			if strings.HasPrefix(base, "rollout-") && (strings.HasSuffix(base, ".jsonl") || strings.HasSuffix(base, ".jsonl.zst")) {
-				out = append(out, p)
-			}
-		case "cursor":
-			hasSubagents := false
-			hasTranscripts := filepath.Base(root) == "agent-transcripts"
-			for _, part := range parts {
-				if part == "subagents" {
-					hasSubagents = true
-				}
-				if part == "agent-transcripts" {
-					hasTranscripts = true
-				}
-			}
-			if ext == ".jsonl" && !hasSubagents && (!rootIsDir || hasTranscripts) {
-				out = append(out, p)
-			}
-		case "cursor_markdown":
-			if ext == ".md" && !isCloudPlaceholder(fi) {
-				out = append(out, p)
-			}
-		case "antigravity":
-			if (ext == ".json" || ext == ".jsonl") && !strings.HasSuffix(base, ".metadata.json") {
-				if !rootIsDir || strings.HasPrefix(stem, "conversation") || strings.HasPrefix(stem, "transcript") || strings.HasPrefix(stem, "chat") || strings.HasPrefix(stem, "messages") {
-					out = append(out, p)
-				}
-			}
-		case "antigravity_artifacts":
-			if strings.HasSuffix(base, ".md.metadata.json") && len(parts) <= 2 {
-				out = append(out, p)
-			}
-		case "chatgpt":
-			if ext == ".json" && (!rootIsDir || strings.HasPrefix(stem, "conversations")) {
-				out = append(out, p)
-			}
+		ok, mErr := researchfari.TryMatchSourceFile(source, rootIsDir, filepath.Base(root), parts, base, ext, stem, isCloudPlaceholder(fi))
+		if mErr != nil {
+			return nil, mErr
+		}
+		if ok {
+			out = append(out, p)
 		}
 	}
 	return out, nil
@@ -352,6 +293,27 @@ func readDocuments(p string) ([]map[string]any, error) {
 	return docs, nil
 }
 
+func visStrField(part map[string]any, key string) (bool, bool, string) {
+	v, exists := part[key]
+	if !exists || v == nil {
+		return false, true, ""
+	}
+	s, ok := v.(string)
+	if !ok || len(s) > 64 {
+		return true, false, ""
+	}
+	return true, true, s
+}
+
+func firstNonEmptyString(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func truthy(v any) bool {
 	switch x := v.(type) {
 	case nil:
@@ -408,21 +370,10 @@ func isVisible(obj map[string]any) bool {
 		if v, ok := part["visible"].(bool); ok && !v {
 			explicitInvisible = true
 		}
-		blockedChannel := false
-		if ch, ok := part["channel"].(string); ok && (ch == "analysis" || ch == "tool" || ch == "internal") {
-			blockedChannel = true
-		}
-		recipientOK := true
-		if rec, exists := part["recipient"]; exists && rec != nil {
-			s, ok := rec.(string)
-			recipientOK = ok && (s == "all" || s == "user")
-		}
-		phaseOK := true
-		if ph, exists := part["phase"]; exists && ph != nil {
-			s, ok := ph.(string)
-			phaseOK = ok && (s == "final_answer" || s == "commentary")
-		}
-		ok, err := policy.IsVisible(flaggedHidden, explicitInvisible, blockedChannel, recipientOK, phaseOK)
+		_, chValid, ch := visStrField(part, "channel")
+		recPres, recStr, rec := visStrField(part, "recipient")
+		phPres, phStr, ph := visStrField(part, "phase")
+		ok, err := researchfari.TryCheckPartVisibility(flaggedHidden, explicitInvisible, chValid && ch != "", ch, recPres, recStr, rec, phPres, phStr, ph)
 		if err != nil || !ok {
 			return false
 		}
@@ -462,13 +413,8 @@ func extractTimestamp(records ...map[string]any) *string {
 }
 
 func hasContextPrefix(s string) bool {
-	trimmed := strings.TrimLeft(s, " \t\r\n")
-	for _, pref := range contextPrefixes {
-		if strings.HasPrefix(trimmed, pref) {
-			return true
-		}
-	}
-	return false
+	ok, err := researchfari.TryHasContextPrefix(s)
+	return err == nil && ok
 }
 
 type textPart struct {
@@ -580,11 +526,7 @@ func readRollout(p string) ([]Turn, error) {
 			if truthy(payload["agent_role"]) {
 				return nil, nil
 			}
-			if sid := stringOrEmpty(payload["session_id"]); sid != "" {
-				conv = sid
-			} else if id := stringOrEmpty(payload["id"]); id != "" {
-				conv = id
-			}
+			conv = firstNonEmptyString(stringOrEmpty(payload["session_id"]), stringOrEmpty(payload["id"]), conv)
 			continue
 		}
 		if row.obj["type"] != "response_item" || payload["type"] != "message" {
@@ -593,10 +535,7 @@ func readRollout(p string) ([]Turn, error) {
 		if !isVisible(row.obj) || !isVisible(payload) {
 			continue
 		}
-		ident := stringOrEmpty(payload["id"])
-		if ident == "" {
-			ident = strconv.Itoa(row.lineNo)
-		}
+		ident := firstNonEmptyString(stringOrEmpty(payload["id"]), strconv.Itoa(row.lineNo))
 		role, _ := payload["role"].(string)
 		out = append(out, makeTurns("codex", conv, ident, role, extractTimestamp(row.obj, payload), payload["content"])...)
 	}
@@ -622,13 +561,7 @@ func readMessages(source, p string) ([]Turn, error) {
 			return nil, err
 		}
 		for n, doc := range docs {
-			cid := stringOrEmpty(doc["conversationId"])
-			if cid == "" {
-				cid = stringOrEmpty(doc["id"])
-			}
-			if cid == "" {
-				cid = fmt.Sprintf("%s:%d", stem, n)
-			}
+			cid := firstNonEmptyString(stringOrEmpty(doc["conversationId"]), stringOrEmpty(doc["id"]), fmt.Sprintf("%s:%d", stem, n))
 			msgs, _ := doc["messages"].([]any)
 			var rows []jsonlRow
 			for idx, m := range msgs {
@@ -649,42 +582,41 @@ func readMessages(source, p string) ([]Turn, error) {
 			}
 			typ, _ := obj["type"].(string)
 			if source == "antigravity" && (typ == "USER_INPUT" || typ == "PLANNER_RESPONSE") {
-				if obj["status"] != "DONE" {
-					continue
-				}
+				status, _ := obj["status"].(string)
+				srcField, _ := obj["source"].(string)
 				body, ok := obj["content"].(string)
 				if !ok {
 					continue
 				}
-				var role string
-				if typ == "USER_INPUT" {
-					role = "user"
-					if strings.HasPrefix(body, "<USER_REQUEST>") {
-						rest := body[len("<USER_REQUEST>"):]
-						before, _, found := strings.Cut(rest, "</USER_REQUEST>")
-						if !found {
-							continue
+				dec, dErr := researchfari.TryExtractAntigravityRecord(typ, status, srcField, body)
+				var keep bool
+				var role, textBody string
+				if dErr == nil {
+					keep, role, textBody = dec.Keep, dec.Role, dec.Body
+				} else if len(body) > 65536 && utf8.ValidString(body) {
+					startsReq := strings.HasPrefix(body, "<USER_REQUEST>")
+					inner, hasClose := "", false
+					if startsReq {
+						inner, _, hasClose = strings.Cut(body[len("<USER_REQUEST>"):], "</USER_REQUEST>")
+					}
+					cRes, cErr := researchfari.TryClassifyAntigravityMeta(typ, status, srcField, startsReq, hasClose, strings.HasPrefix(body, "<"), strings.Contains(body, "<ADDITIONAL_METADATA>"))
+					if cErr == nil && cRes.F0 {
+						keep, role = true, cRes.F1
+						textBody = body
+						if cRes.F2 {
+							textBody = strings.TrimSuffix(strings.TrimPrefix(inner, "\n"), "\n")
 						}
-						body = strings.TrimSuffix(strings.TrimPrefix(before, "\n"), "\n")
-					} else if strings.HasPrefix(body, "<") || strings.Contains(body, "<ADDITIONAL_METADATA>") {
-						continue
 					}
-				} else {
-					if obj["source"] != "MODEL" {
-						continue
-					}
-					role = "assistant"
+				}
+				if !keep {
+					continue
 				}
 				cid := g.conv
-				parent := filepath.Dir(p)
-				if filepath.Base(parent) == "logs" {
+				if parent := filepath.Dir(p); filepath.Base(parent) == "logs" {
 					cid = filepath.Base(filepath.Dir(filepath.Dir(parent)))
 				}
-				ident := stringOrEmpty(obj["step_index"])
-				if ident == "" {
-					ident = strconv.Itoa(row.lineNo)
-				}
-				out = append(out, makeTurns(source, cid, ident, role, extractTimestamp(obj), body)...)
+				ident := firstNonEmptyString(stringOrEmpty(obj["step_index"]), strconv.Itoa(row.lineNo))
+				out = append(out, makeTurns(source, cid, ident, role, extractTimestamp(obj), textBody)...)
 				continue
 			}
 
@@ -695,30 +627,16 @@ func readMessages(source, p string) ([]Turn, error) {
 			if !isVisible(msg) {
 				continue
 			}
-			role := stringOrEmpty(obj["role"])
-			if role == "" {
-				role = stringOrEmpty(msg["role"])
-			}
-			if msgRole := stringOrEmpty(msg["role"]); msgRole != "" && msgRole != role {
+			role := firstNonEmptyString(stringOrEmpty(obj["role"]), stringOrEmpty(msg["role"]))
+			msgRole := stringOrEmpty(msg["role"])
+			if len(typ) > 64 || len(role) > 64 || len(msgRole) > 64 {
 				continue
 			}
-			if typ != "" && typ != "message" && typ != "user" && typ != "assistant" {
+			if validMeta, mErr := researchfari.TryIsValidConvMsgMeta(typ, role, msgRole); mErr != nil || !validMeta {
 				continue
 			}
-			cid := stringOrEmpty(obj["conversationId"])
-			if cid == "" {
-				cid = stringOrEmpty(obj["sessionId"])
-			}
-			if cid == "" {
-				cid = g.conv
-			}
-			ident := stringOrEmpty(obj["id"])
-			if ident == "" {
-				ident = stringOrEmpty(msg["id"])
-			}
-			if ident == "" {
-				ident = strconv.Itoa(row.lineNo)
-			}
+			cid := firstNonEmptyString(stringOrEmpty(obj["conversationId"]), stringOrEmpty(obj["sessionId"]), g.conv)
+			ident := firstNonEmptyString(stringOrEmpty(obj["id"]), stringOrEmpty(msg["id"]), strconv.Itoa(row.lineNo))
 			content, exists := msg["content"]
 			if !exists {
 				content = msg["text"]
@@ -741,68 +659,69 @@ func readCursorMarkdown(p, root string) ([]Turn, error) {
 		return nil, err
 	}
 	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
-
-	var out []Turn
-	var role, fence string
-	turnNo := 0
-	var lines []string
-
-	emit := func() {
-		body := strings.Join(lines, "")
+	rawText := strings.ToValidUTF8(string(raw), "\uFFFD")
+	var (
+		out      []Turn
+		role     string
+		turnNo   int
+		fenceCh  uint8
+		fenceLen uint64
+		buf      strings.Builder
+	)
+	flush := func() error {
+		if role != "user" && role != "assistant" {
+			return nil
+		}
+		body := buf.String()
 		if strings.HasPrefix(body, "\r\n") {
 			body = body[2:]
-		} else {
-			body = strings.TrimPrefix(body, "\n")
+		} else if strings.HasPrefix(body, "\n") {
+			body = body[1:]
 		}
 		if strings.HasSuffix(body, "\r\n\r\n") {
 			body = body[:len(body)-4]
-		} else {
-			body = strings.TrimSuffix(body, "\n\n")
+		} else if strings.HasSuffix(body, "\n\n") {
+			body = body[:len(body)-2]
 		}
-		if role == "assistant" {
-			low := strings.ToLower(strings.TrimLeft(body, " \t\r\n"))
-			for _, bad := range []string{"tool", "thinking", "reasoning", "<think", "[tool"} {
-				if strings.HasPrefix(low, bad) {
-					return
-				}
-			}
+		keep, err := researchfari.TryShouldKeepCursorMdTurn(role, utf8PrefixBytes(body, 65536), strings.TrimSpace(body) == "")
+		if err != nil {
+			return err
 		}
-		out = append(out, makeTurns("cursor_markdown", conv, strconv.Itoa(turnNo), role, nil, body)...)
+		if keep {
+			out = append(out, Turn{
+				Source: "cursor_markdown", Role: role, Text: body,
+				Conversation: conv, Turn: fmt.Sprintf("%d:0", turnNo),
+			})
+		}
+		return nil
 	}
-
-	s := string(raw)
-	lineNo := 0
-	for len(s) > 0 {
-		lineNo++
-		var line string
-		if idx := strings.IndexByte(s, '\n'); idx >= 0 {
-			line = s[:idx+1]
-			s = s[idx+1:]
-		} else {
-			line = s
-			s = ""
+	for lineIdx, line := range strings.SplitAfter(rawText, "\n") {
+		if line == "" {
+			continue
 		}
-		if m := markdownFenceRe.FindStringSubmatchIndex(line); m != nil {
-			marker := line[m[2]:m[3]]
-			if fence == "" {
-				fence = marker
-			} else if strings.HasPrefix(marker, fence) && strings.TrimSpace(line[m[1]:]) == "" {
-				fence = ""
+		lineArg := line
+		if len(lineArg) > 65536 {
+			lineArg = utf8PrefixBytes(lineArg, 65536)
+		}
+		step, err := researchfari.TryStepCursorMdLine(lineArg, fenceCh, fenceLen)
+		if err != nil {
+			return nil, err
+		}
+		fenceCh, fenceLen = step.NextFenceCh, step.NextFenceLen
+		if step.IsHeading {
+			if err := flush(); err != nil {
+				return nil, err
 			}
-		}
-		heading := strings.TrimRight(line, "\r\n")
-		isHeading := heading == "## User" || heading == "## Assistant" || heading == "## Tool" ||
-			heading == "## System" || heading == "## Developer" || heading == "## Thinking"
-		if fence == "" && isHeading {
-			emit()
-			role = strings.ToLower(heading[3:])
-			turnNo = lineNo
-			lines = nil
+			role = step.HeadingRole
+			turnNo = lineIdx + 1
+			buf.Reset()
 		} else if role == "user" || role == "assistant" {
-			lines = append(lines, line)
+			buf.WriteString(line)
 		}
 	}
-	emit()
+	if err := flush(); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 
@@ -818,13 +737,7 @@ func readChatGPT(p string) ([]Turn, error) {
 		if !ok {
 			continue
 		}
-		conv := stringOrEmpty(doc["conversation_id"])
-		if conv == "" {
-			conv = stringOrEmpty(doc["id"])
-		}
-		if conv == "" {
-			conv = fmt.Sprintf("%s:%d", stem, idx)
-		}
+		conv := firstNonEmptyString(stringOrEmpty(doc["conversation_id"]), stringOrEmpty(doc["id"]), fmt.Sprintf("%s:%d", stem, idx))
 		nodeID, ok := doc["current_node"].(string)
 		if !ok {
 			continue
@@ -902,11 +815,13 @@ func readArtifactSummary(p string) ([]Turn, error) {
 // IterTurns reads a specifically approved local export file or directory.
 // Never uses default home directories or makes network requests.
 func IterTurns(source, root string) ([]Turn, error) {
-	if !isKnownSource(source) {
+	if len(source) > 64 {
 		return nil, errors.New("unrecognized source")
 	}
-	if strings.TrimSpace(root) == "" {
-		return nil, errors.New("an approved export root is required")
+	if errMsg, err := researchfari.TryValidateIterTurnsInputs(source, strings.TrimSpace(root) != ""); err != nil {
+		return nil, errors.New("unrecognized source")
+	} else if errMsg != "" {
+		return nil, errors.New(errMsg)
 	}
 	files, err := collectFiles(root, source)
 	if err != nil {

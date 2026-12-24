@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
+	"strings"
 	"testing"
+
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 )
 
 func syntheticReplyExamples() []Episode {
@@ -127,5 +132,70 @@ func TestEncryptedNeuralTrainingAndIndependentReplay(t *testing.T) {
 	}
 	if _, _, err := Replay(dir, key); err == nil {
 		t.Fatalf("expected tampered metrics.json to fail Replay")
+	}
+}
+
+func TestEncodeFiveBlockPrefixAndFailClosedParity(t *testing.T) {
+	p4 := [][]string{{"hold"}, {"risk"}, {"short"}, {"done"}}
+	p5 := [][]string{{"hold", "numbers"}, {"risk"}, {"short"}, {"done"}, {"code"}}
+	p6 := [][]string{{"conditional"}, {"hold", "numbers"}, {"risk"}, {"short"}, {"done"}, {"code"}}
+
+	for name, p := range map[string][][]string{"4-block": p4, "5-block": p5, "6-block": p6} {
+		got := Encode(p)
+		want := researchfari.EncodePrefix(p)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("Encode(%s) mismatch: got=%v want=%v", name, got, want)
+		}
+	}
+	// Verify blocks 4 & 5 (cur_n=3 -> slot 1, cur_n=4 -> slot 2) receive 0.5 weight rather than being dropped:
+	if got := Encode(p5)[1*23+vocabIndex["risk"]]; !floatClose(got, 0.5) {
+		t.Fatalf("expected 5-block slot 1 'risk' weight 0.5, got %v", got)
+	}
+	if got := Encode(p5)[2*23+vocabIndex["hold"]]; !floatClose(got, 0.5) {
+		t.Fatalf("expected 5-block slot 2 'hold' weight 0.5, got %v", got)
+	}
+	if got := Encode(p5)[2*23+vocabIndex["numbers"]]; !floatClose(got, 0.5) {
+		t.Fatalf("expected 5-block slot 2 'numbers' weight 0.5, got %v", got)
+	}
+	// Oversized (>64 tokens) and invalid-UTF-8/over-64B unknown tokens must not zero valid tokens:
+	huge := make([][]string, 1)
+	huge[0] = append([]string{string([]byte{0xff, 0xfe}), strings.Repeat("x", 65), "risk"}, make([]string, 70)...)
+	for i := 3; i < len(huge[0]); i++ {
+		huge[0][i] = "done"
+	}
+	gotHuge := Encode(huge)
+	if !floatClose(gotHuge[vocabIndex["risk"]], 1.0) || !floatClose(gotHuge[vocabIndex["done"]], 70.0) {
+		t.Fatalf("Encode oversized/invalid-utf8 mismatch: risk=%v done=%v", gotHuge[vocabIndex["risk"]], gotHuge[vocabIndex["done"]])
+	}
+	// Fail-closed panic on NaN/mismatched Scores and invalid meanBrier index/NaN chunks (no silent 0):
+	assertPanics := func(label string, fn func()) {
+		t.Helper()
+		defer func() {
+			if recover() == nil {
+				t.Fatalf("%s: expected fail-closed panic, returned without error", label)
+			}
+		}()
+		fn()
+	}
+	assertPanics("Scores mismatched len", func() { Scores([]float64{0, 1}, []float64{0.5}) })
+	assertPanics("Scores >4096 elements", func() {
+		Scores(make([]float64, 4097), make([]float64, 4097))
+	})
+	if sNaN := Scores([]float64{0, 1}, []float64{math.NaN(), 0.5}); !math.IsNaN(sNaN.Brier) {
+		t.Fatalf("expected Brier NaN propagation on NaN input, got %+v", sNaN)
+	}
+	yChunk := make([]float64, 4100)
+	predChunk := make([]float64, 4100)
+	idxsChunk := make([]int, 4100)
+	for i := range idxsChunk {
+		idxsChunk[i] = i
+		predChunk[i] = 0.5
+	}
+	if mb := meanBrier(yChunk, predChunk, idxsChunk); !floatClose(mb, 0.25) {
+		t.Fatalf("meanBrier(4100) = %v, want 0.25", mb)
+	}
+	predChunk[4098] = math.NaN()
+	if mbNaN := meanBrier(yChunk, predChunk, idxsChunk); !math.IsNaN(mbNaN) {
+		t.Fatalf("meanBrier(4100 with NaN) = %v, want NaN", mbNaN)
 	}
 }

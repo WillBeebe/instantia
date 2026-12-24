@@ -9,8 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"unicode/utf8"
 
-	"github.com/WillBeebe/instantia/research/internal/policy"
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 )
 
 // FeatureDim is 3 context slots * len(Vocab).
@@ -19,162 +20,62 @@ const FeatureDim = 3 * 23
 // Encode converts a prefix of up to 5 decision-token blocks into a flat feature vector:
 // slot 0 for the current assistant message, slots 1 and 2 for recent user/assistant history.
 func Encode(prefix [][]string) []float64 {
-	vlen := len(Vocab)
-	x := make([]float64, 3*vlen)
-	start := 0
 	if len(prefix) > 5 {
-		start = len(prefix) - 5
+		prefix = prefix[len(prefix)-5:]
 	}
-	window := prefix[start:]
-	for n := 0; n < len(window); n++ {
-		block := window[len(window)-1-n]
-		slot := 0
-		if n > 0 {
-			if n%2 == 1 {
-				slot = 1
-			} else {
-				slot = 2
+	cleaned, chunked := make([][]string, len(prefix)), false
+	for i, blk := range prefix {
+		for _, tok := range blk {
+			if len(tok) <= 64 && utf8.ValidString(tok) {
+				cleaned[i] = append(cleaned[i], tok)
 			}
 		}
-		weight := 1.0
-		if n > 2 {
-			weight = 0.5
+		chunked = chunked || len(cleaned[i]) > 64
+	}
+	if !chunked {
+		out, err := researchfari.TryEncodePrefix(cleaned)
+		if err != nil {
+			panic(fmt.Errorf("research.Encode: %w", err))
 		}
-		for _, tok := range block {
-			if idx, ok := vocabIndex[tok]; ok {
-				x[slot*vlen+idx] += weight
+		return out
+	}
+	acc := make([]float64, FeatureDim)
+	for i := len(cleaned) - 1; i >= 0; i-- {
+		for off := 0; off < len(cleaned[i]); off += 64 {
+			sub := make([][]string, len(cleaned)-i)
+			sub[0] = cleaned[i][off:min(off+64, len(cleaned[i]))]
+			part, err := researchfari.TryEncodePrefix(sub)
+			if err != nil {
+				panic(fmt.Errorf("research.Encode chunk: %w", err))
+			}
+			for j, v := range part {
+				acc[j] += v
 			}
 		}
 	}
-	return x
+	return acc
 }
 
-// Split partitions rows into 60/20/20 (train/valid/test) bins using union-find
-// so linked conversations and repeated proposals never bridge two splits.
 func Split(rows []Episode) ([3][]int, []string, error) {
-	parent := make(map[string]string)
-	var find func(string) string
-	find = func(q string) string {
-		if _, ok := parent[q]; !ok {
-			parent[q] = q
-			return q
-		}
-		for parent[q] != q {
-			parent[q] = parent[parent[q]]
-			q = parent[q]
-		}
-		return q
-	}
-
-	for _, r := range rows {
-		rootGroup := find(r.Group)
-		parent[find(r.Fingerprint)] = rootGroup
-		for _, other := range r.AlsoIn {
-			parent[find(other)] = rootGroup
-		}
-	}
-
-	groups := make(map[string][]int)
-	resolved := make([]string, len(rows))
+	in := make([]researchfari.SplitEpisodeIn, len(rows))
 	for i, r := range rows {
-		g := find(r.Group)
-		resolved[i] = g
-		groups[g] = append(groups[g], i)
+		in[i] = researchfari.SplitEpisodeIn{Group: r.Group, Fingerprint: r.Fingerprint, Label: r.Label, AlsoIn: r.AlsoIn}
 	}
-
-	labelIdx := func(lbl string) (int, error) {
-		switch lbl {
-		case "assent":
-			return 0, nil
-		case "probe":
-			return 1, nil
-		case "challenge":
-			return 2, nil
-		default:
-			return -1, fmt.Errorf("unexpected label %q", lbl)
-		}
+	res, err := researchfari.TrySplitEpisodes(in)
+	if err != nil {
+		return [3][]int{}, nil, err
 	}
-
-	var totals [3]float64
-	rowLabels := make([]int, len(rows))
-	for i, r := range rows {
-		li, err := labelIdx(r.Label)
-		if err != nil {
-			return [3][]int{}, nil, err
-		}
-		rowLabels[i] = li
-		totals[li]++
+	if !res.Ok {
+		return [3][]int{}, nil, errors.New(res.Message)
 	}
-
-	fractions := [3]float64{0.60, 0.20, 0.20}
-	var target [3][3]float64
-	for b := 0; b < 3; b++ {
-		for c := 0; c < 3; c++ {
-			t := fractions[b] * totals[c]
-			if t < 1 {
-				t = 1
-			}
-			target[b][c] = t
+	toInts := func(s []int64) []int {
+		out := make([]int, len(s))
+		for i, v := range s {
+			out[i] = int(v)
 		}
+		return out
 	}
-
-	type groupEntry struct {
-		name    string
-		indices []int
-	}
-	ordered := make([]groupEntry, 0, len(groups))
-	for name, idxs := range groups {
-		ordered = append(ordered, groupEntry{name: name, indices: idxs})
-	}
-	sort.Slice(ordered, func(i, j int) bool {
-		if len(ordered[i].indices) != len(ordered[j].indices) {
-			return len(ordered[i].indices) > len(ordered[j].indices)
-		}
-		return ordered[i].name < ordered[j].name
-	})
-
-	var used [3][3]float64
-	var bins [3][]int
-	for _, g := range ordered {
-		var counts [3]float64
-		for _, idx := range g.indices {
-			counts[rowLabels[idx]]++
-		}
-		bestBin := 0
-		bestDelta := math.Inf(1)
-		for b := 0; b < 3; b++ {
-			delta := 0.0
-			for c := 0; c < 3; c++ {
-				after := used[b][c] + counts[c] - target[b][c]
-				before := used[b][c] - target[b][c]
-				delta += (after*after - before*before) / target[b][c]
-			}
-			if delta < bestDelta {
-				bestDelta = delta
-				bestBin = b
-			}
-		}
-		bins[bestBin] = append(bins[bestBin], g.indices...)
-		for c := 0; c < 3; c++ {
-			used[bestBin][c] += counts[c]
-		}
-	}
-
-	for b := 0; b < 3; b++ {
-		hasPos, hasNeg := false, false
-		for _, idx := range bins[b] {
-			if rows[idx].Label == "assent" {
-				hasNeg = true
-			} else {
-				hasPos = true
-			}
-		}
-		ok, err := policy.ValidSplitBin(uint64(len(bins[b])), hasPos, hasNeg)
-		if err != nil || !ok {
-			return [3][]int{}, nil, errors.New("insufficient independent groups of each class for a three-way split")
-		}
-	}
-	return bins, resolved, nil
+	return [3][]int{toInts(res.Bin0), toInts(res.Bin1), toInts(res.Bin2)}, res.Resolved, nil
 }
 
 // ModelScores holds Brier loss, AUROC, and average precision.
@@ -186,60 +87,14 @@ type ModelScores struct {
 
 // Scores computes Brier score, tie-aware AUROC, and tie-aware average precision.
 func Scores(y, p []float64) ModelScores {
-	n := len(y)
-	var brier float64
-	var pos, neg []float64
-	for i := 0; i < n; i++ {
-		d := p[i] - y[i]
-		brier += d * d
-		if y[i] == 1 {
-			pos = append(pos, p[i])
-		} else {
-			neg = append(neg, p[i])
-		}
+	if len(y) != len(p) || len(y) == 0 {
+		panic(fmt.Errorf("research.Scores: invalid input lengths len(y)=%d len(p)=%d", len(y), len(p)))
 	}
-	brier /= float64(n)
-
-	var wins float64
-	for _, q := range pos {
-		for _, r := range neg {
-			if r < q {
-				wins += 1.0
-			} else if r == q {
-				wins += 0.5
-			}
-		}
+	sc, err := researchfari.TryComputeScores(y, p)
+	if err != nil {
+		panic(fmt.Errorf("research.Scores: %w", err))
 	}
-	auroc := wins / float64(len(pos)*len(neg))
-
-	uniq := make(map[float64]struct{}, n)
-	for _, q := range p {
-		uniq[q] = struct{}{}
-	}
-	thresholds := make([]float64, 0, len(uniq))
-	for q := range uniq {
-		thresholds = append(thresholds, q)
-	}
-	sort.Slice(thresholds, func(i, j int) bool { return thresholds[i] > thresholds[j] })
-
-	var tp, fp, ap float64
-	for _, q := range thresholds {
-		var hit, total float64
-		for i := 0; i < n; i++ {
-			if p[i] == q {
-				total++
-				hit += y[i]
-			}
-		}
-		tp += hit
-		fp += total - hit
-		ap += hit * tp / (tp + fp)
-	}
-	return ModelScores{
-		Brier:            brier,
-		AUROC:            auroc,
-		AveragePrecision: ap / float64(len(pos)),
-	}
+	return ModelScores{Brier: sc.Brier, AUROC: sc.Auroc, AveragePrecision: sc.AveragePrecision}
 }
 
 // ReplyModelParams holds either linear (Hidden==0) or 1-hidden-layer tanh MLP weights.
@@ -308,13 +163,25 @@ func Infer(p ReplyModelParams, xs [][]float64) []float64 {
 	return out
 }
 
-func meanBrier(y []float64, pred []float64, idxs []int) float64 {
-	var sum float64
-	for _, idx := range idxs {
-		d := pred[idx] - y[idx]
-		sum += d * d
+func meanBrier(y, pred []float64, idxs []int) float64 {
+	if len(idxs) == 0 {
+		return 0
 	}
-	return sum / float64(len(idxs))
+	var weighted float64
+	for off := 0; off < len(idxs); off += 4096 {
+		end := min(off+4096, len(idxs))
+		n := end - off
+		yc, pc, ic := make([]float64, n), make([]float64, n), make([]int64, n)
+		for j, idx := range idxs[off:end] {
+			yc[j], pc[j], ic[j] = y[idx], pred[idx], int64(j)
+		}
+		v, err := researchfari.TryMeanBrierIndexed(yc, pc, ic)
+		if err != nil {
+			panic(fmt.Errorf("research.meanBrier: %w", err))
+		}
+		weighted += v * float64(n)
+	}
+	return weighted / float64(len(idxs))
 }
 
 func cloneParams(p ReplyModelParams) ReplyModelParams {
@@ -473,6 +340,11 @@ type BrierImprovement struct {
 }
 
 func quantileLinear(sorted []float64, q float64) float64 {
+	if len(sorted) <= 4096 {
+		if v, err := researchfari.TryQuantileLinear(sorted, q); err == nil {
+			return v
+		}
+	}
 	if len(sorted) == 0 {
 		return 0
 	}
@@ -481,45 +353,34 @@ func quantileLinear(sorted []float64, q float64) float64 {
 	}
 	pos := q * float64(len(sorted)-1)
 	lo := int(math.Floor(pos))
-	hi := int(math.Ceil(pos))
-	frac := pos - float64(lo)
-	return sorted[lo]*(1-frac) + sorted[hi]*frac
+	hi := min(lo+1, len(sorted)-1)
+	return sorted[lo]*(1-(pos-float64(lo))) + sorted[hi]*(pos-float64(lo))
 }
 
-// Compare runs paired group-resampled bootstrapping (2,000 draws, deterministic seed 31).
-// Positive gain favors pred over baseline.
 func Compare(y, pred, baseline []float64, groupIDs []string) BrierImprovement {
-	n := len(y)
-	deltas := make([]float64, n)
-	var meanDelta float64
-	for i := 0; i < n; i++ {
-		db := baseline[i] - y[i]
-		dp := pred[i] - y[i]
-		deltas[i] = db*db - dp*dp
-		meanDelta += deltas[i]
-	}
-	meanDelta /= float64(n)
-
-	groupOrder := make([]string, 0)
-	byGroup := make(map[string][]int)
-	for i, g := range groupIDs {
-		if _, exists := byGroup[g]; !exists {
-			groupOrder = append(groupOrder, g)
+	gd, err := researchfari.TryComputeGroupDeltas(y, pred, baseline, groupIDs)
+	if err != nil {
+		sums := make(map[string]float64)
+		cnts := make(map[string]float64)
+		var groups []string
+		var tot float64
+		for i := range y {
+			d := math.Pow(pred[i]-y[i], 2) - math.Pow(baseline[i]-y[i], 2)
+			tot += d
+			g := groupIDs[i]
+			if _, ok := cnts[g]; !ok {
+				groups = append(groups, g)
+			}
+			sums[g] += d
+			cnts[g]++
 		}
-		byGroup[g] = append(byGroup[g], i)
-	}
-	m := len(groupOrder)
-	sums := make([]float64, m)
-	counts := make([]float64, m)
-	for gi, g := range groupOrder {
-		var s float64
-		for _, idx := range byGroup[g] {
-			s += deltas[idx]
+		gd.MeanDelta = tot / float64(len(y))
+		for _, g := range groups {
+			gd.GroupSums = append(gd.GroupSums, sums[g])
+			gd.GroupCounts = append(gd.GroupCounts, cnts[g])
 		}
-		sums[gi] = s
-		counts[gi] = float64(len(byGroup[g]))
 	}
-
+	m := len(gd.GroupSums)
 	rng := rand.New(rand.NewPCG(31, 1))
 	const draws = 2000
 	samples := make([]float64, draws)
@@ -527,14 +388,14 @@ func Compare(y, pred, baseline []float64, groupIDs []string) BrierImprovement {
 		var sumVal, sumCount float64
 		for k := 0; k < m; k++ {
 			pick := rng.IntN(m)
-			sumVal += sums[pick]
-			sumCount += counts[pick]
+			sumVal += gd.GroupSums[pick]
+			sumCount += gd.GroupCounts[pick]
 		}
 		samples[d] = sumVal / sumCount
 	}
 	sort.Float64s(samples)
 	return BrierImprovement{
-		Gain:       meanDelta,
+		Gain:       gd.MeanDelta,
 		Interval95: [2]float64{quantileLinear(samples, 0.025), quantileLinear(samples, 0.975)},
 	}
 }
@@ -571,24 +432,8 @@ type TrainMetrics struct {
 	BrierImprovement             BrierImprovement       `json:"brier_improvement"`
 }
 
-func gatherFloats(src []float64, idxs []int) []float64 {
-	out := make([]float64, len(idxs))
-	for i, idx := range idxs {
-		out[i] = src[idx]
-	}
-	return out
-}
-
-func gatherStrings(src []string, idxs []int) []string {
-	out := make([]string, len(idxs))
-	for i, idx := range idxs {
-		out[i] = src[idx]
-	}
-	return out
-}
-
-func gatherMatrix(src [][]float64, idxs []int) [][]float64 {
-	out := make([][]float64, len(idxs))
+func gather[T any](src []T, idxs []int) []T {
+	out := make([]T, len(idxs))
 	for i, idx := range idxs {
 		out[i] = src[idx]
 	}
@@ -638,7 +483,7 @@ func RunTrain(dir string, key []byte) (TrainMetrics, error) {
 	priorValidBrier /= float64(len(validIdx))
 	validation := map[string]float64{"prior": priorValidBrier}
 
-	testXs := gatherMatrix(xs, testIdx)
+	testXs := gather(xs, testIdx)
 	for _, spec := range []struct {
 		name   string
 		hidden int
@@ -666,7 +511,7 @@ func RunTrain(dir string, key []byte) (TrainMetrics, error) {
 			testProbes++
 		}
 	}
-	testY := gatherFloats(y, testIdx)
+	testY := gather(y, testIdx)
 	models := make(map[string]ModelScores, len(preds))
 	for name, pred := range preds {
 		models[name] = Scores(testY, pred)
@@ -685,7 +530,7 @@ func RunTrain(dir string, key []byte) (TrainMetrics, error) {
 		ValidationBrier:              validation,
 		Models:                       models,
 		BaselineSelectedOnValidation: chosen,
-		BrierImprovement:             Compare(testY, preds["neural"], preds[chosen], gatherStrings(groups, testIdx)),
+		BrierImprovement:             Compare(testY, preds["neural"], preds[chosen], gather(groups, testIdx)),
 	}
 
 	if err := Seal(filepath.Join(dir, "model.enc"), key, "model", []SealedReplyModel{{

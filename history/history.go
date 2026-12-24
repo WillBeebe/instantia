@@ -5,15 +5,13 @@ package history
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
+	protocolfari "github.com/WillBeebe/instantia/fari5wave4/protocol"
 	"github.com/WillBeebe/nexum/v3/decision"
 	"github.com/WillBeebe/nexum/v3/nex"
 )
@@ -67,15 +65,8 @@ type Snapshot struct {
 }
 
 func hexID(s string, length int) bool {
-	if len(s) != length || strings.ToLower(s) != s {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil
-}
-
-func label(s string) bool {
-	return len(s) > 0 && len(s) <= 512 && utf8.ValidString(s) && strings.TrimSpace(s) == s && strings.IndexFunc(s, unicode.IsControl) < 0
+	ok, err := protocolfari.TryValidLowerHex(s, uint64(length))
+	return err == nil && ok
 }
 
 func digest(domain, ledger, s string) string {
@@ -83,38 +74,38 @@ func digest(domain, ledger, s string) string {
 }
 
 func (e Event) bind(ledger, signedAt string) (Binding, error) {
-	if !label(e.ID) || !label(e.Scope) || len(e.Parents) > decision.MaxParents {
+	parentsUTF8 := true
+	for _, p := range e.Parents {
+		if !utf8.ValidString(p) {
+			parentsUTF8 = false
+		}
+	}
+	res, err := protocolfari.TryValidateHistoryEvent(e.ID, utf8.ValidString(e.ID), e.Kind, e.Scope, utf8.ValidString(e.Scope), e.Parents, parentsUTF8, decision.MaxParents)
+	if err != nil {
 		return Binding{}, errors.New("invalid record identifier, scope or parent count")
 	}
-	if e.Kind == "commit" && !hexID(e.ID, 40) && !hexID(e.ID, 64) {
-		return Binding{}, errors.New("commit requires a full lowercase object ID")
+	if !res.Ok {
+		return Binding{}, errors.New(res.Message)
 	}
 	b := Binding{
 		Kind: e.Kind, ID: digest("id", ledger, e.ID), Scope: digest("scope", ledger, e.Scope),
 		ObservedAt: e.ObservedAt, SignedAt: signedAt, EvidenceSHA256: e.EvidenceSHA256,
 	}
 	for _, parent := range e.Parents {
-		if !label(parent) {
-			return Binding{}, errors.New("invalid parent identifier")
-		}
 		b.Parents = append(b.Parents, digest("id", ledger, parent))
 	}
 	return b, b.validate()
 }
 
 func (b Binding) validate() error {
-	switch b.Kind {
-	case "commit", "proposal", "objection", "decision":
-	default:
-		return errors.New("invalid record kind")
-	}
-	if !hexID(b.ID, 64) || !hexID(b.Scope, 64) || !hexID(b.EvidenceSHA256, 64) || len(b.Parents) > decision.MaxParents {
+	_, errObs := time.Parse(time.RFC3339Nano, b.ObservedAt)
+	_, errSig := time.Parse(time.RFC3339Nano, b.SignedAt)
+	res, err := protocolfari.TryValidateHistoryBinding(b.Kind, b.ID, b.Scope, b.EvidenceSHA256, b.ObservedAt, b.SignedAt, uint64(len(b.Parents)), decision.MaxParents, errObs == nil, errSig == nil)
+	if err != nil {
 		return errors.New("invalid commitment")
 	}
-	for _, stamp := range []string{b.ObservedAt, b.SignedAt} {
-		if _, err := time.Parse(time.RFC3339Nano, stamp); err != nil || len(stamp) > 48 {
-			return errors.New("expected RFC3339 timestamp")
-		}
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
 	return nil
 }
@@ -133,23 +124,26 @@ type index struct {
 }
 
 func (x *index) record(b Binding) (decision.Record, error) {
-	if _, exists := x.byID[b.ID]; exists {
-		return decision.Record{}, errors.New("duplicate source ID")
+	_, dup := x.byID[b.ID]
+	found := make([]bool, len(b.Parents))
+	pNodes := make([]string, len(b.Parents))
+	for i, p := range b.Parents {
+		if idx, ok := x.byID[p]; ok {
+			found[i] = true
+			pNodes[i] = x.ids[idx]
+		}
 	}
-	r := decision.Record{Ledger: x.ledger, Author: x.author, Previous: x.tip, Content: b.content(), Scope: b.Scope}
-	seen := make(map[string]bool, len(b.Parents))
-	for _, parent := range b.Parents {
-		i, ok := x.byID[parent]
-		if !ok || seen[parent] {
+	res, err := protocolfari.TryValidateHistoryRecordParents(dup, x.tip, b.Parents, found, pNodes)
+	if err != nil || !res.Ok {
+		if err != nil {
 			return decision.Record{}, errors.New("missing, repeated or forward parent")
 		}
-		seen[parent] = true
-		// Nexum requires Previous and additional edges to be disjoint.
-		if x.ids[i] != x.tip {
-			r.Parents = append(r.Parents, x.ids[i])
-		}
+		return decision.Record{}, errors.New(res.Message)
 	}
-	slices.Sort(r.Parents)
+	r := decision.Record{Ledger: x.ledger, Author: x.author, Previous: x.tip, Content: b.content(), Scope: b.Scope}
+	if len(res.Parents) > 0 {
+		r.Parents = res.Parents
+	}
 	return r, nil
 }
 

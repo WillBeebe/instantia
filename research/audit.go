@@ -7,29 +7,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"time"
 
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 	"github.com/WillBeebe/instantia/research/internal/policy"
 )
 
 var errReplayMismatch = errors.New("evaluation does not replay")
 
-func floatClose(a, b float64) bool {
-	if math.IsNaN(a) || math.IsNaN(b) || math.IsInf(a, 0) || math.IsInf(b, 0) {
-		return false
-	}
-	diff := math.Abs(a - b)
-	return diff <= math.Max(1e-5*math.Max(math.Abs(a), math.Abs(b)), 1e-6)
-}
+func floatClose(a, b float64) bool { return researchfari.FloatClose(a, b) }
 
 func scoresClose(a, b ModelScores) bool {
-	return floatClose(a.Brier, b.Brier) &&
-		floatClose(a.AUROC, b.AUROC) &&
-		floatClose(a.AveragePrecision, b.AveragePrecision)
+	return researchfari.ScoresClose(
+		researchfari.ScoresOut{Brier: a.Brier, Auroc: a.AUROC, AveragePrecision: a.AveragePrecision},
+		researchfari.ScoresOut{Brier: b.Brier, Auroc: b.AUROC, AveragePrecision: b.AveragePrecision},
+	)
 }
 
 // Replay recomputes every held-out prediction, metric, and bootstrap interval from
@@ -114,16 +109,16 @@ func Replay(dir string, key []byte) (TrainMetrics, []string, error) {
 		baseline = "linear"
 	}
 
-	testY := gatherFloats(y, testIdx)
+	testY := gather(y, testIdx)
 	scoreMap := make(map[string]ModelScores, len(predictions))
 	for name, vec := range predictions {
-		scoreMap[name] = Scores(testY, gatherFloats(vec, testIdx))
+		scoreMap[name] = Scores(testY, gather(vec, testIdx))
 	}
 	comparison := Compare(
 		testY,
-		gatherFloats(predictions["neural"], testIdx),
-		gatherFloats(predictions[baseline], testIdx),
-		gatherStrings(groups, testIdx),
+		gather(predictions["neural"], testIdx),
+		gather(predictions[baseline], testIdx),
+		gather(groups, testIdx),
 	)
 
 	rawReport, err := os.ReadFile(filepath.Join(dir, "metrics.json"))
@@ -160,10 +155,10 @@ func Replay(dir string, key []byte) (TrainMetrics, []string, error) {
 		Models:                       scoreMap,
 	}
 
-	if report.Train != expected.Train || report.Validation != expected.Validation ||
-		report.Test != expected.Test || report.TestGroups != expected.TestGroups ||
-		report.TestChallenges != expected.TestChallenges || report.TestProbes != expected.TestProbes ||
-		report.BaselineSelectedOnValidation != expected.BaselineSelectedOnValidation {
+	if ok, _ := researchfari.TryAuditHeaderMatches(
+		int64(report.Train), int64(report.Validation), int64(report.Test), int64(report.TestGroups), int64(report.TestChallenges), int64(report.TestProbes), report.BaselineSelectedOnValidation,
+		int64(expected.Train), int64(expected.Validation), int64(expected.Test), int64(expected.TestGroups), int64(expected.TestChallenges), int64(expected.TestProbes), expected.BaselineSelectedOnValidation,
+	); !ok {
 		return TrainMetrics{}, nil, errReplayMismatch
 	}
 	if len(report.ValidationBrier) != len(expected.ValidationBrier) {

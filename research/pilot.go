@@ -11,11 +11,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 	"github.com/WillBeebe/instantia/research/internal/policy"
 )
 
@@ -25,7 +27,6 @@ var (
 	yesRe      = regexp.MustCompile(`^(?:yes|yep|yeah|sure|ok(?:ay)?|go ahead|agreed|i agree|let's do (?:it|that)|do it|please do|ship it|sounds good|looks good|great|perfect|excellent|beautiful|nice|love it|good (?:idea|work|job)|awesome|continue|proceed)\b`)
 	mixedRe    = regexp.MustCompile(`\b(?:but|except|however|although|instead|unless|don't|not|no)\b`)
 	numStampRe = regexp.MustCompile(`^\d+(?:\.\d+)?$`)
-	repoNameRe = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
 )
 
 type moveRule struct {
@@ -128,39 +129,40 @@ func isWordByte(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '_'
 }
 
-func isHexByte(b byte) bool {
-	return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
-}
-
-// FindCitations extracts sorted unique commit-hash-like hex substrings (7..40 or 64 chars)
-// bounded by non-word characters, matching Python's CITE regex.
 func FindCitations(text string) []string {
+	clean := strings.ToValidUTF8(text, "\uFFFD")
 	seen := make(map[string]struct{})
-	n := len(text)
-	for i := 0; i < n; {
-		if !isWordByte(text[i]) {
-			i++
-			continue
-		}
-		j := i
-		allHex := true
-		for j < n && isWordByte(text[j]) {
-			if !isHexByte(text[j]) {
-				allHex = false
+	var out []string
+	for off := 0; off < len(clean); {
+		end := off + 4096
+		if end >= len(clean) {
+			end = len(clean)
+		} else {
+			for end > off && isWordByte(clean[end]) && isWordByte(clean[end-1]) {
+				end--
 			}
-			j++
+			for end > off && !utf8.RuneStart(clean[end]) {
+				end--
+			}
+			if end == off {
+				end = off + 4096
+				for end < len(clean) && isWordByte(clean[end]) {
+					end++
+				}
+			}
 		}
-		length := j - i
-		if allHex && ((length >= 7 && length <= 40) || length == 64) {
-			seen[text[i:j]] = struct{}{}
+		chunk, err := researchfari.TryFindCitationsWindow(clean[off:end])
+		if err == nil {
+			for _, tok := range chunk {
+				if _, ok := seen[tok]; !ok {
+					seen[tok] = struct{}{}
+					out = append(out, tok)
+				}
+			}
 		}
-		i = j
+		off = end
 	}
-	out := make([]string, 0, len(seen))
-	for k := range seen {
-		out = append(out, k)
-	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 
@@ -249,7 +251,7 @@ type Episode struct {
 
 // GitRows reads verified commit topology and raw-object SHA-256 digests from a non-shallow repo.
 func GitRows(name, repoPath, ref string) ([]GitCommitRow, error) {
-	if !repoNameRe.MatchString(name) {
+	if ok, err := researchfari.TryValidRepoAlias(name); err != nil || !ok {
 		return nil, errors.New("invalid repository alias")
 	}
 	runGit := func(stdin []byte, args ...string) ([]byte, error) {
@@ -331,18 +333,11 @@ func GitRows(name, repoPath, ref string) ([]GitCommitRow, error) {
 			offset += size + 1
 
 			headerPart, _, _ := bytes.Cut(raw, []byte("\n\n"))
-			headerLines := bytes.Split(headerPart, []byte("\n"))
-			var headerParents []string
-			hasSig := false
-			for _, hl := range headerLines {
-				if bytes.HasPrefix(hl, []byte("parent ")) {
-					headerParents = append(headerParents, string(hl[7:]))
-				}
-				if bytes.HasPrefix(hl, []byte("gpgsig ")) {
-					hasSig = true
-				}
+			hinfo, err := parseCommitHeaderSafe(headerPart)
+			if err != nil {
+				return nil, err
 			}
-			if actual != oid || kind != "commit" || len(raw) != size || !equalStrings(headerParents, parents) {
+			if actual != oid || kind != "commit" || len(raw) != size || !equalStrings(hinfo.Parents, parents) {
 				return nil, errors.New("inconsistent Git history")
 			}
 			ts := Stamp(&seconds)
@@ -360,7 +355,7 @@ func GitRows(name, repoPath, ref string) ([]GitCommitRow, error) {
 					ObservedAt:     obsAt,
 					EvidenceSHA256: hex.EncodeToString(sum[:]),
 				},
-				Signed: hasSig,
+				Signed: hinfo.HasSig,
 			})
 		}
 	}
@@ -377,6 +372,115 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func utf8PrefixBytes(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
+}
+
+func parseCommitHeaderSafe(raw []byte) (researchfari.CommitHeaderInfo, error) {
+	clean := strings.ToValidUTF8(string(raw), "\uFFFD")
+	var merged researchfari.CommitHeaderInfo
+	for len(clean) > 0 {
+		chunk := clean
+		if len(chunk) > 60000 {
+			if cut := strings.LastIndexByte(chunk[:60000], '\n'); cut >= 0 {
+				chunk = clean[:cut+1]
+				clean = clean[cut+1:]
+			} else {
+				nl := strings.IndexByte(clean, '\n')
+				chunk = utf8PrefixBytes(clean, 60000)
+				if nl < 0 {
+					clean = ""
+				} else {
+					clean = clean[nl+1:]
+				}
+			}
+		} else {
+			clean = ""
+		}
+		h, err := researchfari.TryParseCommitHeader(chunk)
+		if err != nil {
+			return researchfari.CommitHeaderInfo{}, err
+		}
+		merged.HasSig = merged.HasSig || h.HasSig
+		merged.HasSshSig = merged.HasSshSig || h.HasSshSig
+		merged.Parents = append(merged.Parents, h.Parents...)
+	}
+	return merged, nil
+}
+
+func isExcludedTurnSafe(text string, exclude []string) (bool, error) {
+	clean := strings.ToValidUTF8(text, "\uFFFD")
+	meta, err := researchfari.TryIsExcludedTurnMeta(uint64(len(clean)), uint64(utf8.RuneCountInString(clean)), utf8PrefixBytes(clean, 64))
+	if err != nil {
+		return false, err
+	}
+	if meta {
+		return true, nil
+	}
+	for i := 0; i < len(exclude); i += 256 {
+		end := i + 256
+		if end > len(exclude) {
+			end = len(exclude)
+		}
+		batch := make([]string, end-i)
+		for j, ex := range exclude[i:end] {
+			batch[j] = strings.ToValidUTF8(ex, "\uFFFD")
+		}
+		hit, err := researchfari.TryTextContainsAnyExclude(clean, batch)
+		if err != nil {
+			return false, err
+		}
+		if hit {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func linkEpisodeMentionsSafe(mentions, commitIDs []string) ([]string, error) {
+	if len(mentions) == 0 || len(commitIDs) == 0 {
+		return []string{}, nil
+	}
+	seen := make(map[string]bool)
+	var allLinks []string
+	for mOff := 0; mOff < len(mentions); mOff += 256 {
+		mEnd := min(mOff+256, len(mentions))
+		mBatch := mentions[mOff:mEnd]
+		counts := make([]uint64, len(mBatch))
+		hits := make([]string, len(mBatch))
+		for i := 0; i < len(commitIDs); i += 4096 {
+			end := min(i+4096, len(commitIDs))
+			out, err := researchfari.TryScanEpisodeMentionsChunk(mBatch, commitIDs[i:end], counts, hits)
+			if err != nil {
+				return nil, err
+			}
+			counts, hits = out.Counts, out.Hits
+		}
+		links, err := researchfari.TryFinalizeEpisodeLinks(counts, hits)
+		if err != nil {
+			return nil, err
+		}
+		for _, lk := range links {
+			if !seen[lk] {
+				seen[lk] = true
+				allLinks = append(allLinks, lk)
+			}
+		}
+	}
+	if len(allLinks) == 0 {
+		return []string{}, nil
+	}
+	slices.Sort(allLinks)
+	return allLinks, nil
 }
 
 func addStat(stats map[string]map[string]int, bucket, key string, delta int) {
@@ -433,15 +537,9 @@ func Episodes(turns []Turn, key []byte, stats map[string]map[string]int, exclude
 				msg = chunks[len(chunks)-1]
 			}
 			text := Normalize(msg.Text)
-			excluded := text == "" || len([]rune(text)) > 24000 ||
-				strings.HasPrefix(text, "<") || strings.HasPrefix(text, "# agents.md") || strings.HasPrefix(text, "[system")
-			if !excluded {
-				for _, word := range exclude {
-					if word != "" && strings.Contains(text, word) {
-						excluded = true
-						break
-					}
-				}
+			excluded, err := isExcludedTurnSafe(text, exclude)
+			if err != nil {
+				return nil, err
 			}
 			if excluded {
 				history = nil
@@ -543,8 +641,8 @@ func BuildPilot(sources, repos []SpecPair, ref string, key []byte, exclude []str
 	srcStats := make(map[string]map[string]int)
 	gitStats := make(map[string]map[string]int)
 	var commitList []ObserverRow
+	var commitIDs []string
 	commitsByID := make(map[string]bool)
-	prefixes := make(map[string]map[string]struct{})
 
 	for _, repo := range repos {
 		rows, err := readGit(repo.Name, repo.Path, ref)
@@ -558,13 +656,7 @@ func BuildPilot(sources, repos []SpecPair, ref string, key []byte, exclude []str
 			}
 			commitsByID[oid] = true
 			commitList = append(commitList, item.Row)
-			if len(oid) >= 7 {
-				p := oid[:7]
-				if prefixes[p] == nil {
-					prefixes[p] = make(map[string]struct{})
-				}
-				prefixes[p][oid] = struct{}{}
-			}
+			commitIDs = append(commitIDs, oid)
 			addStat(gitStats, repo.Name, "commits", 1)
 			sigDelta := 0
 			if item.Signed {
@@ -591,21 +683,9 @@ func BuildPilot(sources, repos []SpecPair, ref string, key []byte, exclude []str
 		}
 		for idx := range eps {
 			e := eps[idx]
-			linkSet := make(map[string]struct{})
-			for _, mention := range e.mentions {
-				mLow := strings.ToLower(mention)
-				if len(mLow) < 7 {
-					continue
-				}
-				var matches []string
-				for oid := range prefixes[mLow[:7]] {
-					if strings.HasPrefix(oid, mLow) {
-						matches = append(matches, oid)
-					}
-				}
-				if len(matches) == 1 {
-					linkSet[matches[0]] = struct{}{}
-				}
+			links, err := linkEpisodeMentionsSafe(e.mentions, commitIDs)
+			if err != nil {
+				return PilotSummary{}, nil, nil, err
 			}
 			e.mentions = nil
 			if existing, dup := episodesByID[e.ID]; dup {
@@ -614,14 +694,6 @@ func BuildPilot(sources, repos []SpecPair, ref string, key []byte, exclude []str
 					existing.AlsoIn = append(existing.AlsoIn, e.Group)
 				}
 				continue
-			}
-			links := make([]string, 0, len(linkSet))
-			for l := range linkSet {
-				links = append(links, l)
-			}
-			sort.Strings(links)
-			if len(links) > 64 {
-				links = links[:64]
 			}
 			e.Links = links
 			copyEp := e

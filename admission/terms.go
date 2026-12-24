@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	protocolfari "github.com/WillBeebe/instantia/fari5wave4/protocol"
 	"github.com/WillBeebe/pactum"
 )
 
@@ -67,14 +68,12 @@ func agree(claimSHA256 string, now time.Time) (pactum.Agreement, error) {
 // CheckAgreement checks the signed terms against independently selected pins,
 // claim and start time. Successful verification never grants permission to run.
 func CheckAgreement(agreement pactum.Agreement, pins map[string]string, claimSHA256 string, start, now time.Time) error {
-	if !pactum.IsValidDigest("sha256:" + claimSHA256) {
+	res, err := protocolfari.TryValidateAdmissionWindow(claimSHA256, start.IsZero(), int64(start.Nanosecond()), now.Before(start), now.Before(start.Add(lease)), pins[requester], pins[witness])
+	if err != nil {
 		return errors.New("expected a lowercase SHA-256 claim digest")
 	}
-	if start.IsZero() || start.Nanosecond() != 0 || now.Before(start) || !now.Before(start.Add(lease)) {
-		return errors.New("outside the pinned one-minute replay window")
-	}
-	if pins[requester] == "" || pins[witness] == "" || pins[requester] == pins[witness] {
-		return errors.New("two distinct approval pins required")
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
 	if err := pactum.VerifyAgreement(agreement, pins, pactum.VerifyOptions{}); err != nil {
 		return err

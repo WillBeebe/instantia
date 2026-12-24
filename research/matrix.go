@@ -11,35 +11,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
-	"time"
-)
 
-var (
-	matrixRepos = map[string]string{
-		"nectere":   "Nectere",
-		"nexum":     "Nexum",
-		"comlink":   "Comlink",
-		"instantia": "Instantia",
-	}
-	matrixSources = map[string]string{
-		"codex":           "Codex",
-		"cursor":          "Cursor",
-		"cursor_markdown": "Cursor Markdown",
-		"antigravity":     "Antigravity",
-		"chatgpt":         "ChatGPT",
-	}
-	matrixDayRe  = regexp.MustCompile(`^\d{4}-\d\d-\d\dT`)
-	matrixOIDRe  = regexp.MustCompile(`^[0-9a-f]{40}(?:[0-9a-f]{24})?$`)
-	matrixTokens = func() map[string]bool {
-		m := make(map[string]bool, len(Vocab)+1)
-		for _, w := range Vocab {
-			m[w] = true
-		}
-		m["probe"] = true
-		return m
-	}()
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 )
 
 var errMatrixInvalid = errors.New("unexpected or inconsistent pilot data")
@@ -48,13 +22,11 @@ func matrixDay(ts *string) (*string, error) {
 	if ts == nil {
 		return nil, nil
 	}
-	if !matrixDayRe.MatchString(*ts) {
+	res, err := researchfari.TryParseMatrixDay(*ts)
+	if err != nil || !res.F0 {
 		return nil, errMatrixInvalid
 	}
-	d := (*ts)[:10]
-	if _, err := time.Parse("2006-01-02", d); err != nil {
-		return nil, errMatrixInvalid
-	}
+	d := res.F1
 	return &d, nil
 }
 
@@ -91,21 +63,30 @@ func jsonFloat64(v any) (float64, bool) {
 func ProjectMetrics(data map[string]any) map[string]any {
 	out := make(map[string]any)
 	for _, field := range []string{"train", "validation", "test", "test_groups", "test_challenges", "test_probes"} {
-		if val, ok := jsonInt64(data[field]); ok && val >= 0 && val < (1<<53) {
-			out[field] = val
+		if ok, _ := researchfari.TryIsAllowedMetricField(field); ok {
+			if val, okN := jsonInt64(data[field]); okN && val >= 0 && val < (1<<53) {
+				out[field] = val
+			}
 		}
 	}
 	if models, ok := data["models"].(map[string]any); ok {
 		modelOut := make(map[string]any)
 		for _, name := range []string{"prior", "linear", "neural", "mlx"} {
+			if okM, _ := researchfari.TryIsAllowedMetricModel(name); !okM {
+				continue
+			}
 			m, ok := models[name].(map[string]any)
 			if !ok {
 				continue
 			}
 			scores := make(map[string]float64)
 			for _, field := range []string{"brier", "auroc", "average_precision"} {
-				if f, ok := jsonFloat64(m[field]); ok && f >= 0 && f <= 1 {
-					scores[field] = f
+				if okS, _ := researchfari.TryIsAllowedScoreField(field); okS {
+					if f, ok := jsonFloat64(m[field]); ok {
+						if okV, _ := researchfari.TryValidMetricScore(f); okV {
+							scores[field] = f
+						}
+					}
 				}
 			}
 			if len(scores) > 0 {
@@ -118,17 +99,15 @@ func ProjectMetrics(data map[string]any) map[string]any {
 	}
 	delta, hasDelta := data["brier_improvement"].(map[string]any)
 	baseline, _ := data["baseline_selected_on_validation"].(string)
-	if hasDelta && (baseline == "prior" || baseline == "linear") {
+	if hasDelta {
 		bounds, okBounds := delta["interval95"].([]any)
 		gain, okGain := jsonFloat64(delta["gain"])
-		if okBounds && okGain && len(bounds) == 2 && gain >= -1 && gain <= 1 {
+		if okBounds && okGain && len(bounds) == 2 {
 			b0, ok0 := jsonFloat64(bounds[0])
 			b1, ok1 := jsonFloat64(bounds[1])
-			if ok0 && ok1 && b0 >= -1 && b0 <= 1 && b1 >= -1 && b1 <= 1 && b0 <= b1 {
-				out["comparison"] = map[string]any{
-					"baseline": baseline,
-					"gain":     gain,
-					"bounds":   []float64{b0, b1},
+			if ok0 && ok1 {
+				if vbOK, vbErr := researchfari.TryValidBrierComparison(baseline, gain, b0, b1); vbErr == nil && vbOK {
+					out["comparison"] = map[string]any{"baseline": baseline, "gain": gain, "bounds": []float64{b0, b1}}
 				}
 			}
 		}
@@ -190,7 +169,10 @@ func ProjectMatrix(runDir string, key []byte) (MatrixSnapshot, error) {
 		return MatrixSnapshot{}, errMatrixInvalid
 	}
 	root, ok := receipt["root"].(string)
-	if !ok || !sha256HexRe.MatchString(root) {
+	if !ok {
+		return MatrixSnapshot{}, errMatrixInvalid
+	}
+	if validHex, err := researchfari.TryValidSha256Hex(root); err != nil || !validHex {
 		return MatrixSnapshot{}, errMatrixInvalid
 	}
 
@@ -203,16 +185,7 @@ func ProjectMatrix(runDir string, key []byte) (MatrixSnapshot, error) {
 		return MatrixSnapshot{}, err
 	}
 
-	type decEntry struct {
-		kind     string
-		parents  []string
-		evidence string
-	}
-	commits := make([]MatrixCommit, 0)
-	known := make(map[string]bool)
-	decisions := make(map[string]decEntry)
-	nodes := 0
-
+	var obsIn []researchfari.MatrixObserverIn
 	for _, line := range bytes.Split(obsRaw, []byte("\n")) {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
@@ -221,61 +194,61 @@ func ProjectMatrix(runDir string, key []byte) (MatrixSnapshot, error) {
 		if err := json.Unmarshal(line, &rec); err != nil {
 			return MatrixSnapshot{}, errMatrixInvalid
 		}
-		nodes++
-		if rec.ID == "" || rec.Kind == "" || known[rec.ID] {
+		obsIn = append(obsIn, researchfari.MatrixObserverIn{
+			Id: rec.ID, Kind: rec.Kind, Scope: strings.ToLower(rec.Scope),
+			ObservedAt: rec.ObservedAt, EvidenceSha256: rec.EvidenceSHA256, Parents: rec.Parents,
+		})
+	}
+	rawNodes, hasNodes := receipt["nodes"]
+	var wantNodes int64
+	if hasNodes {
+		var okN bool
+		if wantNodes, okN = jsonInt64(rawNodes); !okN {
 			return MatrixSnapshot{}, errMatrixInvalid
 		}
+	}
+	var obsCommits []researchfari.MatrixCommitOut
+	var obsDecisions []researchfari.MatrixDecisionOut
+	if hasNodes && int64(len(obsIn)) != wantNodes {
+		return MatrixSnapshot{}, errMatrixInvalid
+	}
+	known, decSet := make(map[string]bool, len(obsIn)), make(map[string]bool)
+	for _, rec := range obsIn {
+		if rec.Id == "" || rec.Kind == "" || known[rec.Id] {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		anyDec := false
 		for _, p := range rec.Parents {
 			if !known[p] {
 				return MatrixSnapshot{}, errMatrixInvalid
 			}
+			if decSet[p] {
+				anyDec = true
+			}
 		}
-		known[rec.ID] = true
+		known[rec.Id] = true
 		if rec.Kind == "commit" {
-			if !matrixOIDRe.MatchString(rec.ID) {
+			res, err := researchfari.TryValidateMatrixCommitRow(rec.Id, rec.Scope, rec.ObservedAt, rec.Parents, anyDec)
+			if err != nil || !res.F0 {
 				return MatrixSnapshot{}, errMatrixInvalid
 			}
-			repo, ok := matrixRepos[strings.ToLower(rec.Scope)]
-			if !ok {
-				return MatrixSnapshot{}, errMatrixInvalid
-			}
-			for _, p := range rec.Parents {
-				if _, isDec := decisions[p]; isDec {
-					return MatrixSnapshot{}, errMatrixInvalid
-				}
-			}
-			obsTS := rec.ObservedAt
-			d, err := matrixDay(&obsTS)
-			if err != nil {
-				return MatrixSnapshot{}, err
-			}
-			parents := rec.Parents
-			if parents == nil {
-				parents = []string{}
-			}
-			commits = append(commits, MatrixCommit{
-				ID:      rec.ID,
-				Repo:    repo,
-				Day:     d,
-				Parents: parents,
-			})
+			obsCommits = append(obsCommits, res.F1)
 		} else {
-			if rec.Kind != "proposal" && rec.Kind != "decision" && rec.Kind != "objection" {
+			okKind, err := researchfari.TryIsValidMatrixDecisionKind(rec.Kind)
+			if err != nil || !okKind {
 				return MatrixSnapshot{}, errMatrixInvalid
 			}
-			parents := rec.Parents
-			if parents == nil {
-				parents = []string{}
-			}
-			decisions[rec.ID] = decEntry{kind: rec.Kind, parents: parents, evidence: rec.EvidenceSHA256}
+			decSet[rec.Id] = true
+			obsDecisions = append(obsDecisions, researchfari.MatrixDecisionOut{Id: rec.Id, Kind: rec.Kind, Evidence: rec.EvidenceSha256, Parents: rec.Parents})
 		}
 	}
-
-	if rawNodes, exists := receipt["nodes"]; exists {
-		rn, ok := jsonInt64(rawNodes)
-		if !ok || int(rn) != nodes {
-			return MatrixSnapshot{}, errMatrixInvalid
+	commits := make([]MatrixCommit, len(obsCommits))
+	for i, c := range obsCommits {
+		day, ps := c.Day, c.Parents
+		if ps == nil {
+			ps = []string{}
 		}
+		commits[i] = MatrixCommit{ID: c.Id, Repo: c.Repo, Day: &day, Parents: ps}
 	}
 
 	epPath, err := checkRegularFile(runDir, "episodes.enc")
@@ -287,93 +260,79 @@ func ProjectMatrix(runDir string, key []byte) (MatrixSnapshot, error) {
 		return MatrixSnapshot{}, err
 	}
 
-	commitIDs := make(map[string]bool, len(commits))
-	for _, c := range commits {
-		commitIDs[c.ID] = true
-	}
-
-	episodes := make([]MatrixEpisode, 0, len(rawEps))
+	epIn := make([]researchfari.MatrixEpisodeIn, len(rawEps))
 	for i, rawMap := range rawEps {
 		packed, err := Pack(rawMap)
 		if err != nil {
 			return MatrixSnapshot{}, errMatrixInvalid
 		}
 		sum := sha256.Sum256(packed)
-		epDigest := hex.EncodeToString(sum[:])
-
 		var e Episode
 		if err := json.Unmarshal(packed, &e); err != nil {
 			return MatrixSnapshot{}, errMatrixInvalid
 		}
-		if !sha256HexRe.MatchString(e.ID) || (e.Label != "assent" && e.Label != "challenge" && e.Label != "probe") {
-			return MatrixSnapshot{}, errMatrixInvalid
+		in := researchfari.MatrixEpisodeIn{
+			Id: e.ID, Source: e.Source, Label: e.Label, Proposal: e.Proposal,
+			Digest: hex.EncodeToString(sum[:]), Prefix: e.Prefix, Links: e.Links,
 		}
-		srcLabel, ok := matrixSources[e.Source]
-		if !ok || len(e.Prefix) < 1 || len(e.Prefix) > 5 {
-			return MatrixSnapshot{}, errMatrixInvalid
+		if e.Start != nil {
+			in.HasStart, in.Start = true, *e.Start
 		}
-		for _, step := range e.Prefix {
-			if len(step) < 1 || len(step) > len(matrixTokens) {
-				return MatrixSnapshot{}, errMatrixInvalid
-			}
-			for _, w := range step {
-				if !matrixTokens[w] {
-					return MatrixSnapshot{}, errMatrixInvalid
-				}
-			}
+		if e.End != nil {
+			in.HasEnd, in.EndTs = true, *e.End
 		}
-		if len(e.Links) > 64 {
-			return MatrixSnapshot{}, errMatrixInvalid
-		}
-		for _, link := range e.Links {
-			if !known[link] || !matrixOIDRe.MatchString(link) || !commitIDs[link] {
-				return MatrixSnapshot{}, errMatrixInvalid
-			}
-		}
-
-		pid := e.ID + "-p"
-		propDec, ok := decisions[pid]
-		if !ok || propDec.kind != "proposal" || len(propDec.parents) != 0 || propDec.evidence != e.Proposal {
-			return MatrixSnapshot{}, errMatrixInvalid
-		}
-		delete(decisions, pid)
-
-		wantKind := "objection"
-		if e.Label == "assent" {
-			wantKind = "decision"
-		}
-		wantParents := append([]string{pid}, e.Links...)
-		outDec, ok := decisions[e.ID]
-		if !ok || outDec.kind != wantKind || !equalStrings(outDec.parents, wantParents) || outDec.evidence != epDigest {
-			return MatrixSnapshot{}, errMatrixInvalid
-		}
-		delete(decisions, e.ID)
-
-		startDay, err := matrixDay(e.Start)
-		if err != nil {
-			return MatrixSnapshot{}, err
-		}
-		endDay, err := matrixDay(e.End)
-		if err != nil {
-			return MatrixSnapshot{}, err
-		}
-		links := e.Links
-		if links == nil {
-			links = []string{}
-		}
-		episodes = append(episodes, MatrixEpisode{
-			N:      i + 1,
-			ID:     e.ID[:12],
-			Source: srcLabel,
-			Label:  e.Label,
-			Start:  startDay,
-			Day:    endDay,
-			Prefix: e.Prefix,
-			Links:  links,
-		})
+		epIn[i] = in
 	}
-	if len(decisions) != 0 {
+	commitSet := make(map[string]bool, len(obsCommits))
+	for _, c := range obsCommits {
+		commitSet[c.Id] = true
+	}
+	dmap := make(map[string]researchfari.MatrixDecisionOut, len(obsDecisions))
+	for _, d := range obsDecisions {
+		dmap[d.Id] = d
+	}
+	used := make(map[string]bool, len(obsDecisions))
+	outEps := make([]researchfari.MatrixEpisodeOut, len(epIn))
+	for i, e := range epIn {
+		pid := e.Id + "-p"
+		pdec, pOK := dmap[pid]
+		odec, oOK := dmap[e.Id]
+		allLinks := true
+		for _, lk := range e.Links {
+			if !commitSet[lk] {
+				allLinks = false
+				break
+			}
+		}
+		res, err := researchfari.TryValidateMatrixEpisodeRow(e, int64(i), pOK && !used[pid], pdec.Kind, uint64(len(pdec.Parents)), pdec.Evidence, oOK && !used[e.Id], odec.Kind, odec.Evidence, odec.Parents, allLinks)
+		if err != nil || !res.F0 {
+			return MatrixSnapshot{}, errMatrixInvalid
+		}
+		used[pid], used[e.Id] = true, true
+		outEps[i] = res.F1
+	}
+	if len(used) != len(obsDecisions) {
 		return MatrixSnapshot{}, errMatrixInvalid
+	}
+	episodes := make([]MatrixEpisode, len(outEps))
+	for i, e := range outEps {
+		var sd, ed *string
+		if e.HasStart {
+			s := e.StartDay
+			sd = &s
+		}
+		if e.HasEnd {
+			s := e.EndDay
+			ed = &s
+		}
+		lks := e.Links
+		if lks == nil {
+			lks = []string{}
+		}
+		episodes[i] = MatrixEpisode{
+			N: int(e.N), ID: e.ShortId, Source: e.Source, Label: e.Label,
+			Start: sd, Day: ed, Prefix: e.Prefix, Links: lks,
+		}
 	}
 
 	aggregate := make(map[string]any)

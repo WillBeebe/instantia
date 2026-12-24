@@ -2,12 +2,11 @@ package calendar
 
 import (
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/WillBeebe/instantia"
+	protocolfari "github.com/WillBeebe/instantia/fari5wave4/protocol"
 )
 
 const (
@@ -17,9 +16,6 @@ const (
 	probeLimit = 1 + 3*4*2 + 4*3 + 4
 	scope      = "Seed and adjacent local dates at the supplied offset, +14:00, -12:00 and +00:00. Probe local day edges and the second before, at and after UTC midnight on the seed date. Try removing fractions and reducing the date, clock and offset. Smallest means shortest input in bytes, then bytewise order, among tested failures only."
 )
-
-// time.Parse alone also accepts a one-digit hour, comma fractions and +24:00.
-var numericOffset = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?[+-]([01][0-9]|2[0-3]):[0-5][0-9]$`)
 
 // Exploration records every unique probe, including passing shrink attempts.
 // It is an unsigned local observation. The plan can be signed and replayed.
@@ -46,12 +42,12 @@ func Explore(revision, seed string) (Exploration, error) {
 }
 
 func explore(r instantia.Runner, seed string) (Exploration, error) {
-	if len(seed) > 512-len(explorePrefix) || !numericOffset.MatchString(seed) {
+	v, err := protocolfari.TryValidNumericOffsetStamp(seed, uint64(512-len(explorePrefix)))
+	if err != nil {
 		return Exploration{}, errors.New("expected a bounded RFC3339 timestamp with a numeric ±HH:MM offset")
 	}
-	t, err := time.ParseInLocation(time.RFC3339, seed, time.UTC)
-	if err != nil {
-		return Exploration{}, errors.New("invalid RFC3339 date or time")
+	if !v.Ok {
+		return Exploration{}, errors.New(v.Message)
 	}
 	x := Exploration{Seed: seed, Scope: scope, ProbeLimit: probeLimit,
 		Plan: instantia.Plan{Rule: explorePrefix + seed, CandidateSHA256: r.Plan.CandidateSHA256}}
@@ -78,8 +74,7 @@ func explore(r instantia.Runner, seed string) (Exploration, error) {
 			return nil
 		}
 		x.Failures++
-		best := x.Smallest
-		if best == nil || len(input) < len(best.Input) || (len(input) == len(best.Input) && input < best.Input) {
+		if x.Smallest == nil || protocolfari.IsSmallerFinding(input, x.Smallest.Input) {
 			x.Smallest = &instantia.Finding{Case: c, Actual: actual}
 			if shrink {
 				x.Reductions++
@@ -87,60 +82,26 @@ func explore(r instantia.Runner, seed string) (Exploration, error) {
 		}
 		return nil
 	}
-	if err := probe(seed, false); err != nil {
+	probes, err := protocolfari.TryBuildExploreProbes(seed)
+	if err != nil {
 		return Exploration{}, err
 	}
-
-	// Work in UTC as a neutral calendar to avoid local timezone and DST rules.
-	date := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-	for _, zone := range []string{seed[len(seed)-6:], "+14:00", "-12:00", "+00:00"} {
-		for delta := -1; delta <= 1; delta++ {
-			d := date.AddDate(0, 0, delta)
-			if d.Year() < 0 || d.Year() > 9999 {
-				continue
-			}
-			for _, clock := range []string{"00:00:00.123456789", "23:59:59.123456789"} {
-				if err := probe(d.Format(time.DateOnly)+"T"+clock+zone, false); err != nil {
-					return Exploration{}, err
-				}
-			}
+	for _, candidate := range probes {
+		if err := probe(candidate, false); err != nil {
+			return Exploration{}, err
 		}
-		// UTC midnight falls at a local wall time equal to the signed offset
-		// modulo one day. Keep these probes on the original local date.
-		boundary, err := time.ParseInLocation("-07:00", zone, time.UTC)
+	}
+	if x.Smallest != nil {
+		clock, err := protocolfari.TryComputeShrinkClock(x.Smallest.Input)
 		if err != nil {
 			return Exploration{}, err
 		}
-		_, offset := boundary.Zone()
-		for s := offset - 1; s <= offset+1; s++ {
-			clock := date.Add(time.Duration(s) * time.Second).Format(time.TimeOnly)
-			if err := probe(seed[:10]+"T"+clock+".123456789"+zone, false); err != nil {
-				return Exploration{}, err
-			}
-		}
-	}
-
-	// Each next proposal starts from the smallest failure retained so far.
-	// A passing reduction stays in the suite but never replaces the failure.
-	if x.Smallest != nil {
-		clock := "00:00:00"
-		// For westward offsets the first local second of the failure
-		// interval is the following UTC midnight.
-		if s := x.Smallest.Input; s[len(s)-6] == '-' {
-			boundary, err := time.ParseInLocation("-07:00", s[len(s)-6:], time.UTC)
+		for step := int64(0); step < 4; step++ {
+			cand, err := protocolfari.TryBuildShrinkStep(x.Smallest.Input, step, clock)
 			if err != nil {
 				return Exploration{}, err
 			}
-			_, offset := boundary.Zone()
-			clock = date.Add(time.Duration(offset) * time.Second).Format(time.TimeOnly)
-		}
-		for _, reduce := range []func(string) string{
-			func(s string) string { return s[:19] + s[len(s)-6:] },
-			func(s string) string { return s[:4] + "-01-01" + s[10:] },
-			func(s string) string { return s[:11] + clock + s[19:] },
-			func(s string) string { return s[:len(s)-5] + "00:01" },
-		} {
-			if err := probe(reduce(x.Smallest.Input), true); err != nil {
+			if err := probe(cand, true); err != nil {
 				return Exploration{}, err
 			}
 		}

@@ -5,11 +5,10 @@ package settlement
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 
+	protocolfari "github.com/WillBeebe/instantia/fari5wave4/protocol"
 	"github.com/WillBeebe/nectere/fides"
 	"github.com/WillBeebe/nexum/v3/nex"
 )
@@ -52,14 +51,12 @@ func methodHash(claim string) string {
 }
 
 func validate(claim string, evidence []byte) error {
-	if len(claim) != sha256.Size*2 || claim != strings.ToLower(claim) {
+	res, err := protocolfari.TryValidateSettlementInputs(claim, uint64(len(evidence)))
+	if err != nil {
 		return errors.New("settlement: expected a lowercase SHA-256 claim digest")
 	}
-	if _, err := hex.DecodeString(claim); err != nil {
-		return errors.New("settlement: invalid claim digest")
-	}
-	if len(evidence) == 0 {
-		return errors.New("settlement: no replay evidence")
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
 	return nil
 }
@@ -124,10 +121,11 @@ func Verify(pins Pins, proof Proof, evidence []byte) (Report, error) {
 		return Report{}, fmt.Errorf("settlement: verify standing: %w", err)
 	}
 	s := proof.Standing
-	if s.Coverage != fides.Selected || s.Accepted != 1 || len(s.WitnessIDs) != 1 ||
-		s.WitnessIDs[0] != pins.WitnessID || len(h.Spec.Stages) != 1 ||
-		len(h.Spec.Stages[0].AllowedWitnesses) != 1 ||
-		h.Spec.Stages[0].AllowedWitnesses[0] != pins.WitnessID {
+	var allowed []string
+	if len(h.Spec.Stages) > 0 {
+		allowed = h.Spec.Stages[0].AllowedWitnesses
+	}
+	if ok, err := protocolfari.TryVerifySettlementStanding(string(s.Coverage), s.Accepted, s.WitnessIDs, uint64(len(h.Spec.Stages)), allowed, pins.WitnessID); err != nil || !ok {
 		return Report{}, errors.New("settlement: expected a single witnessed delivery")
 	}
 	return Report{

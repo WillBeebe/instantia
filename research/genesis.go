@@ -12,11 +12,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 	"unicode"
 
+	researchfari "github.com/WillBeebe/instantia/fari5wave4/research"
 	"github.com/WillBeebe/instantia/research/internal/policy"
 )
 
@@ -25,12 +25,6 @@ const (
 	genesisName    = "Instantia Example"
 	genesisMarker  = "instantia/genesis/v1\n"
 	genesisSetting = "example.json"
-)
-
-var (
-	genesisPubRe  = regexp.MustCompile(`^ssh-ed25519 [A-Za-z0-9+/=]+ example@instantia\.invalid\n$`)
-	genesisTreeRe = regexp.MustCompile(`^100644 blob [0-9a-f]{40}\texample\.json\n$`)
-	sha256HexRe   = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // GenesisChange represents one signed synthetic decision change.
@@ -127,18 +121,9 @@ func isPrintableText(s string) bool {
 }
 
 func validateGenesisChange(c GenesisChange) error {
-	if c.Value < 0 {
-		return errors.New("value must be 1 through 1000")
-	}
-	ok, err := policy.ValidGenesisValue(uint64(c.Value))
-	if err != nil || !ok {
-		return errors.New("value must be 1 through 1000")
-	}
-	if !isPrintableText(c.Proposal) || !isPrintableText(c.Decision) {
-		return errors.New("expected a short synthetic explanation")
-	}
-	if c.hasObj && !isPrintableText(c.Objection) {
-		return errors.New("expected a short synthetic explanation")
+	res := researchfari.ValidateGenesisChange(int64(c.Value), isPrintableText(c.Proposal), isPrintableText(c.Decision), c.hasObj, isPrintableText(c.Objection))
+	if !res.Ok {
+		return errors.New(res.Message)
 	}
 	return nil
 }
@@ -171,7 +156,7 @@ func parseGenesisChangeJSON(body []byte) (GenesisChange, error) {
 		return GenesisChange{}, errors.New("invalid change")
 	}
 	for k := range raw {
-		if k != "proposal" && k != "decision" && k != "value" && k != "objection" {
+		if ok, err := researchfari.TryIsValidGenesisChangeKey(k); err != nil || !ok {
 			return GenesisChange{}, errors.New("invalid change")
 		}
 	}
@@ -265,7 +250,8 @@ func replayGenesisRepo(home, repo string) ([]ObserverRow, GenesisReport, error) 
 	if err != nil {
 		return nil, GenesisReport{}, err
 	}
-	if !genesisPubRe.Match(pub) || !bytes.Equal(allowed, append([]byte(genesisEmail+" "), pub...)) {
+	pubOK, pubErr := researchfari.TryIsValidGenesisPubLine(string(pub))
+	if pubErr != nil || !pubOK || !bytes.Equal(allowed, append([]byte(genesisEmail+" "), pub...)) {
 		return nil, GenesisReport{}, errors.New("unexpected signing identity")
 	}
 
@@ -296,19 +282,14 @@ func replayGenesisRepo(home, repo string) ([]ObserverRow, GenesisReport, error) 
 		if !found {
 			return nil, GenesisReport{}, errors.New("malformed commit object")
 		}
-		hasSig := false
-		var parents []string
-		for _, line := range bytes.Split(header, []byte("\n")) {
-			if bytes.Equal(line, []byte("gpgsig -----BEGIN SSH SIGNATURE-----")) {
-				hasSig = true
-			}
-			if bytes.HasPrefix(line, []byte("parent ")) {
-				parents = append(parents, string(line[7:]))
-			}
+		hinfo, err := parseCommitHeaderSafe(header)
+		if err != nil {
+			return nil, GenesisReport{}, err
 		}
-		if !hasSig {
+		if !hinfo.HasSshSig {
 			return nil, GenesisReport{}, errors.New("missing SSH signature")
 		}
+		parents := hinfo.Parents
 		var expectedParents []string
 		if prev != "" {
 			expectedParents = []string{prev}
@@ -327,7 +308,8 @@ func replayGenesisRepo(home, repo string) ([]ObserverRow, GenesisReport, error) 
 			return nil, GenesisReport{}, errors.New("unexpected Git identity")
 		}
 		tree, err := genesisGit(repo, "ls-tree", oid)
-		if err != nil || !genesisTreeRe.Match(tree) {
+		treeOK, tErr := researchfari.TryIsValidGenesisTreeLine(string(tree))
+		if err != nil || tErr != nil || !treeOK {
 			return nil, GenesisReport{}, errors.New("unexpected Git tree")
 		}
 		body, err := genesisGit(repo, "cat-file", "blob", oid+":"+genesisSetting)
@@ -670,7 +652,7 @@ func RunGenesis(opts GenesisOptions) (GenesisReport, error) {
 	if opts.Action == "start" {
 		return publishGenesis(obsAbs, homeAbs, genesisDefault, "")
 	}
-	if !sha256HexRe.MatchString(opts.Root) {
+	if ok, err := researchfari.TryIsValidSha256Hex64(opts.Root); err != nil || !ok {
 		return GenesisReport{}, errors.New("expected the current retained root")
 	}
 	curBytes, err := os.ReadFile(filepath.Join(homeAbs, "current"))
